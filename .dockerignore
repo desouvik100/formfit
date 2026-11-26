@@ -1,0 +1,78 @@
+# .dockerignore - Files to exclude from Docker build
+
+# Dependencies (will be installed in container)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+
+# Environment variables (set via platform)
+.env
+.env.local
+.env.*.local
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Documentation (not needed in production)
+*.md
+!README.md
+docs/
+
+# Tests (not needed in production)
+tests/
+test/
+*.test.js
+*.spec.js
+__tests__/
+coverage/
+.nyc_output/
+jest.config.js
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+pino-*.log
+
+# Temporary files (will be created in container)
+tmp/
+temp/
+*.tmp
+temp_documents/
+
+# Build output
+dist/
+build/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Development tools
+.eslintrc*
+.prettierrc*
+.editorconfig
+
+# Deployment files (not needed in container)
+render.yaml
+railway.toml
+fly.toml
+.dockerignore
+Dockerfile
+
+# Google Service Account files (NEVER include)
+*-service-account.json
+google-credentials.json

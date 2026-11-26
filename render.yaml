@@ -1,0 +1,98 @@
+# Render.com deployment configuration
+# https://render.com/docs/yaml-spec
+
+services:
+  - type: web
+    name: formfit-backend
+    env: docker
+    dockerfilePath: ./Dockerfile
+    region: oregon  # Change to your preferred region
+    plan: free  # Change to 'starter' for production
+    branch: main
+    healthCheckPath: /api/v1/health
+    envVars:
+      # Server Configuration
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000  # Render assigns port dynamically, but we default to 10000
+      - key: API_VERSION
+        value: v1
+
+      # Document Conversion Settings
+      - key: DOCUMENT_CONVERSION_ENABLED
+        value: true
+      - key: MAX_FILE_SIZE_FREE_MB
+        value: 25
+      - key: MAX_FILE_SIZE_PREMIUM_MB
+        value: 100
+      - key: CONVERSION_TIMEOUT_SECONDS
+        value: 30
+      - key: FILE_RETENTION_HOURS
+        value: 1
+      - key: CLEANUP_INTERVAL_MINUTES
+        value: 15
+
+      # Application Configuration
+      - key: APP_NAME
+        value: FormFit API
+      - key: MIN_APP_VERSION
+        value: 1.0.0
+      - key: LATEST_APP_VERSION
+        value: 1.0.0
+      - key: PRIVACY_POLICY_URL
+        value: https://formfit.app/privacy
+      - key: TERMS_URL
+        value: https://formfit.app/terms
+
+      # Feature Flags
+      - key: FEEDBACK_ENABLED
+        value: true
+      - key: PREMIUM_VERIFICATION_ENABLED
+        value: true
+      - key: MAINTENANCE_MODE
+        value: false
+
+      # Logging
+      - key: LOG_LEVEL
+        value: info
+
+      # Rate Limiting
+      - key: API_RATE_LIMIT_WINDOW_MS
+        value: 60000
+      - key: API_RATE_LIMIT_MAX
+        value: 100
+      - key: FEEDBACK_RATE_LIMIT_MAX
+        value: 5
+      - key: FEEDBACK_RATE_LIMIT_WINDOW_MS
+        value: 3600000
+      - key: PREMIUM_RATE_LIMIT_MAX
+        value: 10
+      - key: PREMIUM_RATE_LIMIT_WINDOW_MS
+        value: 60000
+
+      # Database (Optional - link to MongoDB database below)
+      - key: MONGODB_URI
+        fromDatabase:
+          name: formfit-db
+          property: connectionString
+
+      # Security (Set these manually in Render dashboard)
+      - key: CORS_ORIGINS
+        sync: false  # Set manually: https://your-domain.com
+      
+      # Google Play Billing (Set these manually - NEVER commit to git)
+      - key: GOOGLE_PLAY_PACKAGE_NAME
+        sync: false  # Set manually: com.formfit.app
+      - key: GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL
+        sync: false  # Set manually
+      - key: GOOGLE_PLAY_PRIVATE_KEY
+        sync: false  # Set manually
+
+# Optional: MongoDB database
+# Uncomment to create a managed MongoDB instance
+# databases:
+#   - name: formfit-db
+#     databaseName: formfit
+#     plan: free
+#     region: oregon

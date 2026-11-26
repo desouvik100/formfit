@@ -1,0 +1,30 @@
+# Railway.app deployment configuration
+# https://docs.railway.app/deploy/config-as-code
+
+[build]
+  builder = "DOCKERFILE"
+  dockerfilePath = "Dockerfile"
+
+[deploy]
+  startCommand = "node src/server.js"
+  healthcheckPath = "/api/v1/health"
+  healthcheckTimeout = 30
+  restartPolicyType = "ON_FAILURE"
+  restartPolicyMaxRetries = 3
+  numReplicas = 1
+
+# Railway will automatically detect PORT from environment
+# Set other environment variables using Railway CLI or dashboard:
+#
+# railway variables set NODE_ENV=production
+# railway variables set DOCUMENT_CONVERSION_ENABLED=true
+# railway variables set MAX_FILE_SIZE_FREE_MB=25
+# railway variables set MAX_FILE_SIZE_PREMIUM_MB=100
+# railway variables set CONVERSION_TIMEOUT_SECONDS=30
+# railway variables set FILE_RETENTION_HOURS=1
+# railway variables set CLEANUP_INTERVAL_MINUTES=15
+# railway variables set CORS_ORIGINS=https://your-domain.com
+# railway variables set MONGODB_URI=your-mongodb-connection-string
+# railway variables set GOOGLE_PLAY_PACKAGE_NAME=com.formfit.app
+# railway variables set GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL=service@project.iam.gserviceaccount.com
+# railway variables set GOOGLE_PLAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----..."
