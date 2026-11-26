@@ -36,40 +36,23 @@ export const getAppConfig = () => {
     ads: {
       enabled: config.admob.enabled,
 
-      // PRIMARY STRATEGY: Show ads BEFORE/BETWEEN features (ad-gated)
-      strategy: 'ad_gated',
+      // PRIMARY STRATEGY: Non-interruptive post-export interstitials + Home banner + opt-in rewarded
+      strategy: 'post_export',
 
-      // Ad-Gated Configuration
       adGated: {
-        enabled: true,
-        showBeforeFeatureUse: true,
-        allowFreeUsesPerDay: 3,
+        enabled: false,
+        showBeforeFeatureUse: false,
+        allowFreeUsesPerDay: 50,
         adType: 'interstitial',
-        features: {
-          passportPhoto: true,
-          photoResize: true,
-          signatureResize: true,
-          imageCompression: true,
-          pdfMerge: true,
-          pdfSplit: true,
-          imageToPdf: true,
-          pdfCompress: true
-        },
-        message: {
-          title: 'Watch ad to continue',
-          description: 'Watch a short ad to use this feature for free',
-          buttonText: 'Watch Ad & Continue',
-          skipButton: 'Upgrade to Premium'
-        }
       },
 
       // Frequency-Based Ads
       frequencyBased: {
         showOnLaunch: false,
-        launchAdFrequency: 5,
+        launchAdFrequency: 0,
         showAfterOperation: true,
         operationAdFrequency: 3,
-        showInRecentDocuments: true
+        showInRecentDocuments: false
       },
 
       // Ad Providers
@@ -98,11 +81,11 @@ export const getAppConfig = () => {
       // Ad Placement Configuration
       placement: {
         allowDuringProcessing: false,
-        showBeforeFeatureUse: true,
-        showAfterSuccessfulOperation: false,
-        showOnSettingsScreen: true,
-        showOnHelpScreen: true,
-        showInFeatureList: true
+        showBeforeFeatureUse: false,
+        showAfterSuccessfulOperation: true,
+        showOnSettingsScreen: false,
+        showOnHelpScreen: false,
+        showInFeatureList: false
       },
 
       // Daily Limits for Free Users
