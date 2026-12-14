@@ -10,11 +10,31 @@ module.exports = ({ config }) => {
     units[0] === units[1])) {
     throw new Error('Live ads require your Android app ID and two distinct ad units from the same publisher.');
   }
-  return {
+  const { withAppBuildGradle } = require('expo/config-plugins');
+  return withAppBuildGradle({
     ...config,
     plugins: config.plugins.map(plugin =>
       live && Array.isArray(plugin) && plugin[0] === 'react-native-google-mobile-ads'
         ? [plugin[0], { ...plugin[1], androidAppId: appId }] : plugin),
     extra: { ...config.extra, admob: { live, banner: live && units[0], rewarded: live && units[1] } },
-  };
+  }, (mod) => {
+    // Shorten generated object names for the Ninja shipped with Android CMake on Windows.
+    const gradle = mod.modResults;
+    const marker = '// FormFit Windows object paths';
+    if (gradle.contents.includes(marker)) return mod;
+    const block = /^(\s*)defaultConfig\s*\{/m;
+    if (gradle.language !== 'groovy' || !block.test(gradle.contents)) {
+      throw new Error('FormFit requires a Groovy Android app defaultConfig block.');
+    }
+    gradle.contents = gradle.contents.replace(block, match => match + `
+        ${marker}
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            externalNativeBuild {
+                cmake {
+                    arguments "-DCMAKE_OBJECT_PATH_MAX=245"
+                }
+            }
+        }`);
+    return mod;
+  });
 };
