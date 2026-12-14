@@ -19,7 +19,6 @@ import { useStorage, getReadableExportTitle } from '../../src/context/StorageCon
 import { shareFile, viewPdfDocument } from '../../src/utils/fileUtils';
 import { formatFileSize } from '../../src/utils/unitConverter';
 import Header from '../../src/components/common/Header';
-import BannerAdView from '../../src/components/ads/BannerAdView';
 import { shadows, radius } from '../../src/theme';
 
 const FILTERS = [
@@ -697,7 +696,6 @@ export default function MyFilesScreen() {
         </Modal>
       )}
 
-      <BannerAdView />
     </SafeAreaView>
   );
 }

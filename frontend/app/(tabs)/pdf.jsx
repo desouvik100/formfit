@@ -1,3 +1,4 @@
+import { BACKEND_URL } from '../../src/config/api';
 import React, { useState } from 'react';
 import {
   View,
@@ -17,7 +18,6 @@ import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
 import { convertImagesToPdf } from '../../src/services/pdfEngine';
 import { saveExportedFile, shareFile, viewPdfDocument } from '../../src/utils/fileUtils';
-import { trackOperation } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import { shadows, radius } from '../../src/theme';
 
@@ -134,7 +134,6 @@ export default function PdfStudioScreen() {
         );
       }
 
-      await trackOperation(null, 'image_to_pdf');
     } catch (err) {
       Alert.alert('Save Failed', err.message);
     }
@@ -178,7 +177,7 @@ export default function PdfStudioScreen() {
             <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Photos to PDF</Text>
           </TouchableOpacity>
 
-          {/* 2. PDF to Word */}
+          {!!BACKEND_URL && (<>
           <TouchableOpacity
             onPress={() => router.push('/studio/pdf-to-docx')}
             activeOpacity={0.85}
@@ -188,7 +187,7 @@ export default function PdfStudioScreen() {
               <Ionicons name="swap-horizontal" size={20} color="#2563EB" />
             </View>
             <Text style={[styles.toolTitle, { color: theme.text }]}>PDF to Word</Text>
-            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>.pdf to .docx</Text>
+            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Online · upload</Text>
           </TouchableOpacity>
 
           {/* 3. Word to PDF */}
@@ -201,10 +200,12 @@ export default function PdfStudioScreen() {
               <Ionicons name="document-text" size={20} color="#EA580C" />
             </View>
             <Text style={[styles.toolTitle, { color: theme.text }]}>Word to PDF</Text>
-            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>.docx to .pdf</Text>
+            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Online · upload</Text>
           </TouchableOpacity>
 
-          {/* 4. Merge PDF */}
+          </>)}
+
+          {/* Merge PDF */}
           <TouchableOpacity
             onPress={() => router.push('/studio/pdf-merge')}
             activeOpacity={0.85}
@@ -240,7 +241,7 @@ export default function PdfStudioScreen() {
               <Ionicons name="contract" size={20} color="#059669" />
             </View>
             <Text style={[styles.toolTitle, { color: theme.text }]}>Compress KB</Text>
-            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Exact size limit</Text>
+            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Reduce file size</Text>
           </TouchableOpacity>
         </View>
 

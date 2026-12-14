@@ -1,20 +1,7 @@
-/**
- * FormFit API Configuration
- * Per FRONTEND_INTEGRATION.md
- */
-
-import { Platform } from 'react-native';
-
-// For Real Phone on same WiFi:
-export const REAL_DEVICE_URL = 'http://192.168.2.78:3008';
-
-// For Android Emulator (10.0.2.2 connects to host):
-export const EMULATOR_URL = 'http://10.0.2.2:3008';
-
-// Default to Real Device WiFi IP for physical phone testing
-export const BACKEND_URL =
-  process.env.EXPO_PUBLIC_API_URL ||
-  (__DEV__ ? REAL_DEVICE_URL : 'https://api.formfit.com');
+// No default host for user documents or purchase tokens.
+const origin = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+export const BACKEND_URL = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin) ||
+  (__DEV__ && /^http:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin)) ? origin : '';
 
 export const API_ENDPOINTS = {
   HEALTH: `${BACKEND_URL}/api/v1/health`,

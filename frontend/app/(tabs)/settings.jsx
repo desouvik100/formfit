@@ -24,9 +24,9 @@ import {
   getTempAdFreeRemainingMinutes,
   showRewardedAd,
   subscribeAdState,
+  hasRewardedAds, needsPrivacyOptions, openAdPrivacy,
 } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
-import BannerAdView from '../../src/components/ads/BannerAdView';
 import { radius, spacing, shadows } from '../../src/theme';
 
 const THEME_CHOICES = [
@@ -37,7 +37,7 @@ const THEME_CHOICES = [
 
 export default function SettingsScreen() {
   const { theme, isDark, themeMode, setThemeMode } = useTheme();
-  const { isPremium, productId } = usePremium();
+  const { isPremium } = usePremium();
   const {
     autoDeletePolicy,
     setAutoDeletePolicy,
@@ -52,7 +52,12 @@ export default function SettingsScreen() {
 
   const appVersion = Constants.expoConfig?.version || '1.0.0';
 
+  const [privacy, setPrivacy] = useState(needsPrivacyOptions);
+  const [video, setVideo] = useState(hasRewardedAds);
+  const [watching, setWatching] = useState(false);
   const refreshAdPass = useCallback(async () => {
+    setPrivacy(needsPrivacyOptions());
+    setVideo(hasRewardedAds());
     const mins = await getTempAdFreeRemainingMinutes();
     setAdFreeMinutes(mins);
   }, []);
@@ -61,6 +66,7 @@ export default function SettingsScreen() {
     let active = true;
     (async () => {
       try {
+        if (!BACKEND_URL) return;
         const c = await getRemoteConfig();
         if (active) setConfigData(c.data);
       } catch {}
@@ -102,7 +108,9 @@ export default function SettingsScreen() {
   );
 
   const handleWatchRewardedPass = async () => {
+    setWatching(true);
     const res = await showRewardedAd();
+    setWatching(false);
     if (res.rewarded) {
       await refreshAdPass();
       Alert.alert(
@@ -137,6 +145,10 @@ export default function SettingsScreen() {
 
   const handleOpenUrl = async (url) => {
     try {
+      if (!url?.startsWith('https://') && !(__DEV__ && url?.startsWith('http://'))) {
+        Alert.alert('Link unavailable', 'This page is not configured in this build.');
+        return;
+      }
       if (url) {
         await Linking.openURL(url);
       }
@@ -149,7 +161,7 @@ export default function SettingsScreen() {
     try {
       await Share.share({
         message:
-          'FormFit — Passport Photo, Signature, PDF & Word tools processed privately on your device.',
+          'FormFit — Prepare photos, signatures and PDFs offline. Word conversions use the internet.',
         title: 'FormFit App',
       });
     } catch {}
@@ -188,7 +200,7 @@ export default function SettingsScreen() {
       icon: 'chatbubble-ellipses-outline',
       color: '#2563EB',
       tint: '#E8F1FF',
-      onPress: () => router.push('/feedback'),
+      onPress: () => BACKEND_URL ? router.push('/feedback') : Alert.alert('Feedback is offline in this build'),
     },
     {
       title: 'Rate on Google Play',
@@ -307,7 +319,7 @@ export default function SettingsScreen() {
             <View style={styles.proHeroTextCol}>
               <View style={styles.proTitleRow}>
                 <Text style={styles.proHeroTitle}>
-                  {isPremium ? 'FormFit Pro' : 'Upgrade to Pro'}
+                  {isPremium ? 'FormFit Pro' : 'FormFit Pro'}
                 </Text>
                 <View
                   style={[
@@ -325,32 +337,37 @@ export default function SettingsScreen() {
                       { color: isPremium ? '#34D399' : '#FBBF24' },
                     ]}
                   >
-                    {isPremium ? 'Active' : 'Save 50%'}
+                    {isPremium ? 'Active' : 'Details'}
                   </Text>
                 </View>
               </View>
 
               <Text style={styles.proHeroSub}>
-                {isPremium
-                  ? `${productId ? `${productId} · ` : ''}Zero ads, 600 DPI & 100 MB docs`
-                  : 'Remove all ads, unlock 600 DPI & large files'}
+                Ad-free with 600 DPI export
               </Text>
             </View>
           </View>
 
           <View style={styles.proHeroActionPill}>
             <Text style={styles.proHeroActionText}>
-              {isPremium ? 'Perks' : 'Plans'}
+              {isPremium ? 'Perks' : 'Info'}
             </Text>
             <Ionicons name="arrow-forward" size={13} color="#17132B" />
           </View>
         </TouchableOpacity>
 
-        {/* Free User 1-Hour Ad-Free Pass */}
-        {!isPremium && (
+        {privacy && (
+          <TouchableOpacity accessibilityRole="button" style={{ paddingVertical: 16 }}
+            onPress={async () => {
+              if (!(await openAdPrivacy())) Alert.alert('Privacy options unavailable', 'Please try again later.');
+            }}>
+            <Text style={{ color: theme.primary, fontWeight: '700' }}>Manage ad privacy choices</Text>
+          </TouchableOpacity>
+        )}
+        {!isPremium && (video || adFreeMinutes > 0) && (
           <TouchableOpacity
             activeOpacity={0.86}
-            onPress={handleWatchRewardedPass}
+            disabled={watching || adFreeMinutes > 0} onPress={handleWatchRewardedPass}
             style={[
               styles.rewardStrip,
               {
@@ -387,12 +404,12 @@ export default function SettingsScreen() {
               <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
                 {adFreeMinutes > 0
                   ? 'Ads paused & 600 DPI unlocked'
-                  : 'Watch a short ad to remove ads & unlock 600 DPI'}
+                  : 'Watch a video for 1 hour without ads and 600 DPI this session'}
               </Text>
             </View>
             <View style={[styles.softCtaPill, { backgroundColor: theme.badgeBg }]}>
               <Text style={[styles.softCtaText, { color: theme.primary }]}>
-                {adFreeMinutes > 0 ? 'Extend' : 'Watch'}
+                {adFreeMinutes > 0 ? 'Active' : watching ? 'Loading…' : 'Watch'}
               </Text>
             </View>
           </TouchableOpacity>
@@ -703,12 +720,11 @@ export default function SettingsScreen() {
             FormFit · v{appVersion}
           </Text>
           <Text style={[styles.footerSub, { color: theme.textMuted }]}>
-            Processed on your device
+            Word conversions require an upload
           </Text>
         </View>
       </ScrollView>
 
-      <BannerAdView />
     </SafeAreaView>
   );
 }

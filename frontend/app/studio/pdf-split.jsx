@@ -13,26 +13,22 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
-import { usePremium } from '../../src/context/PremiumContext';
 import {
   pickPdfFiles,
   splitPdfDocument,
   inspectPdfDocument,
 } from '../../src/services/pdfEngine';
 import { saveExportedFile, shareFile, viewPdfDocument } from '../../src/utils/fileUtils';
-import { trackOperation, showRewardedAd } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
 import Button from '../../src/components/common/Button';
 import Badge from '../../src/components/common/Badge';
-import BannerAdView from '../../src/components/ads/BannerAdView';
 
 export default function PdfSplitScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { theme } = useTheme();
   const { addRecentFile } = useStorage();
-  const { isPremium } = usePremium();
 
   const [selectedFile, setSelectedFile] = useState(null);
   const [totalPages, setTotalPages] = useState(0);
@@ -193,18 +189,7 @@ export default function PdfSplitScreen() {
         );
       }
 
-      const op = await trackOperation(null, 'pdf_split');
-      if (op?.limitExceeded && !isPremium) {
-        Alert.alert(
-          'Daily Free Limit Reached',
-          'Watch a short video ad for 1 hour unlimited exports or upgrade to FormFit Pro.',
-          [
-            { text: 'OK', style: 'cancel' },
-            { text: 'Watch Ad', onPress: () => showRewardedAd() },
-            { text: 'Go Pro', onPress: () => router.push('/premium') },
-          ]
-        );
-      }
+
     } catch (err) {
       Alert.alert('Save Failed', err.message);
     }
@@ -368,7 +353,6 @@ export default function PdfSplitScreen() {
           </View>
         )}
       </ScrollView>
-      <BannerAdView />
     </SafeAreaView>
   );
 }

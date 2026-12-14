@@ -1,7 +1,6 @@
 /**
  * FormFit Backend API Client
  * Configured per FRONTEND_INTEGRATION.md & API_CONTRACT.md
- * Supports both Real Device WiFi IP (192.168.2.78:3005) and Android Emulator (10.0.2.2:3005)
  */
 
 import { Platform } from 'react-native';
@@ -158,6 +157,7 @@ export const verifyPremiumPurchase = async ({
   productId = 'formfit_premium_lifetime',
   productType = 'inapp',
 }) => {
+  if (!BACKEND_URL) throw new Error('Verification service unavailable.');
   const payload = {
     purchaseToken,
     productId,
@@ -219,6 +219,7 @@ const uploadDocumentMultipart = async ({
   defaultExt = '.pdf',
   headers = {},
 }) => {
+  if (!BACKEND_URL) throw new Error('Online conversion unavailable.');
   const lowerName = (fileName || '').toLowerCase();
   const extMatch = lowerName.match(/\.(pdf|docx|doc)$/);
   const ext = extMatch ? `.${extMatch[1]}` : defaultExt;

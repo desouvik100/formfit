@@ -24,7 +24,6 @@ import {
 } from '../../src/services/imageProcessor';
 import { compressImageToTarget } from '../../src/services/imageCompressor';
 import { processSignature } from '../../src/services/signatureCleaner';
-import { trackOperation } from '../../src/services/adService';
 import { saveExportedFile, shareFile } from '../../src/utils/fileUtils';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
@@ -172,7 +171,6 @@ export default function PresetsScreen() {
 
       setFlowResult(output);
       setFlowStep(3);
-      await trackOperation(null, 'exam_preset_flow');
     } catch (err) {
       Alert.alert('Processing error', err.message || 'Could not format photo for preset.');
     } finally {

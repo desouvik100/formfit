@@ -5,7 +5,7 @@
 
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
-import { API_ENDPOINTS } from '../config/api';
+import { API_ENDPOINTS, BACKEND_URL } from '../config/api';
 
 let errorHookInstalled = false;
 
@@ -19,6 +19,7 @@ export const sendAnalyticsEvent = async ({
   isPremium = false,
   metadata = {},
 }) => {
+  if (!BACKEND_URL) return;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
@@ -67,11 +68,8 @@ export const reportClientError = (error, context = 'global') =>
   sendAnalyticsEvent({
     category: 'error',
     action: `client_${context}`,
-    label: error?.message || String(error || 'Unknown error'),
-    metadata: {
-      name: error?.name || 'Error',
-      stack: typeof error?.stack === 'string' ? error.stack.slice(0, 600) : undefined,
-    },
+    // Exception messages and stacks can contain user paths and document names.
+    metadata: { name: error instanceof TypeError ? 'TypeError' : 'Error' },
   });
 
 export const installGlobalErrorReporter = () => {

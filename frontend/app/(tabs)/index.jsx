@@ -24,12 +24,12 @@ import {
   AUTO_DELETE_OPTIONS,
 } from '../../src/context/StorageContext';
 import { usePremium } from '../../src/context/PremiumContext';
-import { checkHealth } from '../../src/services/api';
+import { BACKEND_URL } from '../../src/config/api';
 import { shareFile } from '../../src/utils/fileUtils';
 import BannerAdView from '../../src/components/ads/BannerAdView';
 import { shadows } from '../../src/theme';
 
-const SEARCH_SUGGESTIONS = ['Passport', '50 KB', 'Signature'];
+const TARGETS = [20, 50, 100, 200];
 
 const ALL_SEARCHABLE_TOOLS = [
   {
@@ -55,7 +55,7 @@ const ALL_SEARCHABLE_TOOLS = [
   {
     id: 'signature',
     title: 'Signature',
-    subtitle: 'Clean ink · under 20 KB',
+    subtitle: 'Clean up a signature',
     route: '/studio/signature',
     iconPack: 'mci',
     icon: 'draw-pen',
@@ -76,17 +76,17 @@ const ALL_SEARCHABLE_TOOLS = [
   {
     id: 'compress',
     title: 'Compress KB',
-    subtitle: 'Exact 20 KB, 50 KB or 100 KB limit',
+    subtitle: 'Set a photo size limit',
     route: '/studio/compressor',
     icon: 'contract-outline',
     iconColor: '#059669',
     bgTint: '#E3F6EE',
-    keywords: 'compress kb size 20 kb 50 kb 100 kb reduce file size',
+    keywords: 'compress kb size 20 kb 50 kb 100 kb 200 kb reduce file size',
   },
   {
     id: 'pdf-to-docx',
     title: 'PDF to Word',
-    subtitle: 'Convert PDF to .docx',
+    subtitle: 'Online · DOCX',
     route: '/studio/pdf-to-docx',
     icon: 'swap-horizontal',
     iconColor: '#2563EB',
@@ -96,7 +96,7 @@ const ALL_SEARCHABLE_TOOLS = [
   {
     id: 'docx-to-pdf',
     title: 'Word to PDF',
-    subtitle: 'Convert Word to PDF',
+    subtitle: 'Online · PDF',
     route: '/studio/docx-to-pdf',
     icon: 'document-text',
     iconColor: '#EA580C',
@@ -165,96 +165,10 @@ const ALL_SEARCHABLE_TOOLS = [
   },
 ];
 
-const PDF_CONVERTER_BOXES = [
-  {
-    id: 'pdf-to-docx',
-    title: 'PDF to Word',
-    subtitle: 'Convert PDF to .docx',
-    route: '/studio/pdf-to-docx',
-    icon: 'swap-horizontal',
-    iconColor: '#1D4ED8',
-    cardBg: '#1D4ED8',
-    darkCardBg: '#173B9E',
-    cardBorder: 'rgba(147,197,253,0.35)',
-  },
-  {
-    id: 'docx-to-pdf',
-    title: 'Word to PDF',
-    subtitle: 'Convert .docx to PDF',
-    route: '/studio/docx-to-pdf',
-    icon: 'document-text-outline',
-    iconColor: '#C2410C',
-    cardBg: '#C2410C',
-    darkCardBg: '#9A3412',
-    cardBorder: 'rgba(253,186,116,0.35)',
-  },
-  {
-    id: 'pdf-to-jpg',
-    title: 'PDF to JPG',
-    subtitle: 'Pages to JPG or ZIP',
-    route: '/studio/pdf-to-images?format=jpg&title=PDF%20to%20JPG',
-    icon: 'image-outline',
-    iconColor: '#6D28D9',
-    cardBg: '#6D28D9',
-    darkCardBg: '#5B21B6',
-    cardBorder: 'rgba(196,181,253,0.35)',
-  },
-  {
-    id: 'pdf-to-images',
-    title: 'PDF to images',
-    subtitle: 'PNG, JPG or ZIP',
-    route: '/studio/pdf-to-images?format=png&title=PDF%20to%20images',
-    icon: 'albums-outline',
-    iconColor: '#0369A1',
-    cardBg: '#0369A1',
-    darkCardBg: '#075985',
-    cardBorder: 'rgba(125,211,252,0.35)',
-  },
-  {
-    id: 'pdf-merge',
-    title: 'Merge PDFs',
-    subtitle: 'Combine PDFs cleanly',
-    route: '/studio/pdf-merge',
-    icon: 'layers-outline',
-    iconColor: '#4338CA',
-    cardBg: '#4338CA',
-    darkCardBg: '#3730A3',
-    cardBorder: 'rgba(165,180,252,0.35)',
-  },
-  {
-    id: 'pdf-split',
-    title: 'Split PDF',
-    subtitle: 'Extract chosen pages',
-    route: '/studio/pdf-split',
-    icon: 'cut-outline',
-    iconColor: '#0F766E',
-    cardBg: '#0F766E',
-    darkCardBg: '#115E59',
-    cardBorder: 'rgba(94,234,212,0.35)',
-  },
-  {
-    id: 'img-to-pdf',
-    title: 'Images to PDF',
-    subtitle: 'Photos & IDs to PDF',
-    route: '/(tabs)/pdf',
-    icon: 'images-outline',
-    iconColor: '#BE123C',
-    cardBg: '#BE123C',
-    darkCardBg: '#9F1239',
-    cardBorder: 'rgba(253,164,175,0.35)',
-  },
-  {
-    id: 'pdf-compress',
-    title: 'Compress PDF',
-    subtitle: 'Shrink PDF size',
-    route: '/studio/pdf-compress',
-    icon: 'contract-outline',
-    iconColor: '#047857',
-    cardBg: '#047857',
-    darkCardBg: '#065F46',
-    cardBorder: 'rgba(110,231,183,0.35)',
-  },
-];
+const isOnline = tool => ['pdf-to-docx', 'docx-to-pdf'].includes(tool.id);
+const availableTools = ALL_SEARCHABLE_TOOLS.filter(tool => BACKEND_URL || !isOnline(tool));
+const pdfTools = ['img-to-pdf', 'pdf-compress', 'pdf-merge', 'pdf-split', 'pdf-to-jpg', 'pdf-to-images', 'pdf-to-docx', 'docx-to-pdf']
+  .map(id => availableTools.find(tool => tool.id === id)).filter(Boolean);
 
 export default function HomeScreen() {
   const { theme, isDark } = useTheme();
@@ -276,10 +190,6 @@ export default function HomeScreen() {
 
   const proShimmer = useRef(new Animated.Value(0)).current;
   const proAura = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    checkHealth().catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (!isPremium) {
@@ -334,15 +244,14 @@ export default function HomeScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([checkHealth().catch(() => {}), refreshRecentFiles?.()]);
-    setRefreshing(false);
+    try { await refreshRecentFiles?.(); } finally { setRefreshing(false); }
   };
 
-  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const normalizedSearch = searchQuery.trim().toLowerCase().replace(/(\d)kb/g, '$1 kb');
 
   const searchResults = useMemo(() => {
     if (!normalizedSearch) return [];
-    return ALL_SEARCHABLE_TOOLS.filter((tool) =>
+    return availableTools.filter((tool) =>
       `${tool.title} ${tool.subtitle} ${tool.keywords}`.toLowerCase().includes(normalizedSearch)
     );
   }, [normalizedSearch]);
@@ -439,7 +348,7 @@ export default function HomeScreen() {
     AUTO_DELETE_OPTIONS.find((o) => o.id === autoDeletePolicy)?.label || 'Off';
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
       {/* ================================================================= */}
       {/* 1. HEADER + SEARCH BAR + SUGGESTION CHIPS */}
       {/* ================================================================= */}
@@ -584,41 +493,11 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* Suggestion chips */}
-        <View style={styles.suggestionRow}>
-          {SEARCH_SUGGESTIONS.map((chip) => {
-            const active = normalizedSearch === chip.toLowerCase();
-            return (
-              <TouchableOpacity
-                key={chip}
-                onPress={() => setSearchQuery(active ? '' : chip)}
-                activeOpacity={0.8}
-                style={[
-                  styles.suggestionChip,
-                  {
-                    backgroundColor: active ? theme.badgeBg : theme.surface,
-                  },
-                  shadows.subtle,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.suggestionChipText,
-                    { color: active ? theme.primary : theme.textSecondary },
-                  ]}
-                >
-                  {chip}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
         <View style={styles.privacyActionRow}>
           <View style={styles.privacyInlineBadge}>
             <Ionicons name="shield-checkmark-outline" size={12} color={theme.success} />
-            <Text style={[styles.privacyInlineText, { color: theme.textMuted }]}>
-              Files are processed on your device
+            <Text style={[styles.privacyInlineText, { flexShrink: 1, color: theme.textSecondary }]}>
+              {BACKEND_URL ? 'Word conversions upload files' : 'Offline PDF and photo tools'}
             </Text>
           </View>
 
@@ -705,43 +584,38 @@ export default function HomeScreen() {
           </>
         ) : (
           <>
-            {/* ================================================================= */}
-            {/* 1. CONVERTERS & PDF TOOLS BOX GRID (RIGHT AFTER SEARCH BAR) */}
-            {/* ================================================================= */}
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>PDF tools & converters</Text>
-
+            <View style={styles.quickPanel}>
+              <View style={styles.quickHeading}>
+                <Ionicons name="resize-outline" size={22} color="#B9F5DD" />
+                <Text style={styles.quickTitle}>Fit a photo to a form</Text>
+              </View>
+              <Text style={styles.quickHint}>Choose the upload limit, then pick a photo.</Text>
+              <View style={styles.quickRow}>
+                {TARGETS.map(kb => (
+                  <TouchableOpacity key={kb} accessibilityRole="button"
+                    accessibilityLabel={`Compress photo to at most ${kb} kilobytes`}
+                    onPress={() => router.push({ pathname: '/studio/compressor', params: { kb: String(kb) } })}
+                    style={styles.quickButton}>
+                    <Text style={styles.quickLabel}>{kb} KB</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>PDF tools</Text>
             <View style={styles.boxGrid}>
-              {PDF_CONVERTER_BOXES.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  activeOpacity={0.86}
+              {pdfTools.map(item => (
+                <TouchableOpacity key={item.id} activeOpacity={0.8} accessibilityRole="button"
                   onPress={() => router.push(item.route)}
-                  style={[
-                    styles.gridToolBox,
-                    {
-                      backgroundColor: isDark ? item.darkCardBg : item.cardBg,
-                      borderColor: item.cardBorder,
-                    },
-                    shadows.card,
-                  ]}
-                >
+                  style={[styles.gridToolBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                   <View style={styles.bentoTopRow}>
-                    <View
-                      style={[
-                        styles.bentoCircleIcon,
-                        { backgroundColor: '#FFFFFF' },
-                      ]}
-                    >
-                      <Ionicons name={item.icon} size={19} color={item.iconColor} />
+                    <View style={[styles.bentoCircleIcon, { backgroundColor: item.bgTint }]}>
+                      <Ionicons name={item.icon} size={20} color={item.iconColor} />
                     </View>
-                    <Ionicons name="arrow-forward" size={16} color="rgba(255,255,255,0.92)" />
+                    <Ionicons name={isOnline(item) ? 'cloud-upload-outline' : 'arrow-forward'}
+                      size={16} color={theme.textSecondary} />
                   </View>
-                  <Text style={[styles.bentoFeatureTitle, { color: '#FFFFFF' }]} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                  <Text style={[styles.bentoFeatureSub, { color: 'rgba(255,255,255,0.86)' }]} numberOfLines={1}>
-                    {item.subtitle}
-                  </Text>
+                  <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>{item.title}</Text>
+                  <Text style={[styles.bentoFeatureSub, { color: theme.textSecondary }]}>{item.subtitle}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -764,10 +638,10 @@ export default function HomeScreen() {
                 </View>
                 <Text style={styles.heroTitle}>Exam presets</Text>
                 <Text style={styles.heroSub}>
-                  Choose exam, upload photo, done — sized to official rules automatically.
+                  Start with a preset, then check the current form requirements.
                 </Text>
                 <View style={styles.heroCtaBtn}>
-                  <Text style={styles.heroCtaText}>Start preset flow</Text>
+                  <Text style={styles.heroCtaText}>Choose a preset</Text>
                   <Ionicons name="arrow-forward" size={14} color="#17132B" />
                 </View>
               </View>
@@ -858,7 +732,7 @@ export default function HomeScreen() {
                 </View>
                 <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>Signature</Text>
                 <Text style={[styles.bentoFeatureSub, { color: theme.textSecondary }]}>
-                  Clean ink · under 20 KB
+                  Clean up a signature
                 </Text>
               </TouchableOpacity>
 
@@ -909,7 +783,7 @@ export default function HomeScreen() {
               <View style={styles.wideTaskTextCol}>
                 <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>Compress KB</Text>
                 <Text style={[styles.bentoFeatureSub, { color: theme.textSecondary }]}>
-                  Shrink portraits & scans under 20 KB, 50 KB, or 100 KB
+                  Set a KB limit for portraits and scans
                 </Text>
               </View>
               <Ionicons name="arrow-forward" size={18} color="#059669" />
@@ -1047,9 +921,7 @@ export default function HomeScreen() {
                     {isPremium ? 'FormFit Pro active' : 'What FormFit Pro includes'}
                   </Text>
                   <Text style={[styles.infoModalDesc, { color: theme.textSecondary }]}>
-                    • Zero ads across Home, conversions & exports{'\n'}
-                    • 600 DPI master resolution unlocked permanently{'\n'}
-                    • Up to 100 MB & 150-page PDF/Word conversions
+                    Ad-free workspace and 600 DPI photo export.
                   </Text>
                   <TouchableOpacity
                     onPress={() => {
@@ -1059,7 +931,7 @@ export default function HomeScreen() {
                     style={[styles.infoModalPrimaryBtn, { backgroundColor: theme.primary }]}
                   >
                     <Text style={styles.infoModalPrimaryBtnText}>
-                      {isPremium ? 'View membership' : 'View Pro plans'}
+                      {isPremium ? 'View membership' : 'About Pro'}
                     </Text>
                   </TouchableOpacity>
                 </>
@@ -1415,22 +1287,13 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     paddingVertical: 0,
   },
-  suggestionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 8,
-  },
-  suggestionChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  suggestionChipText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
+  quickPanel: { backgroundColor: '#241D4B', padding: 16, gap: 10, borderRadius: 20, marginBottom: 22 },
+  quickHeading: { flexDirection: 'row', gap: 9, alignItems: 'center' },
+  quickTitle: { flex: 1, fontSize: 19, fontWeight: '800', color: '#FFFFFF' },
+  quickHint: { fontSize: 13, lineHeight: 19, color: '#E1DBFF' },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 4 },
+  quickButton: { flexGrow: 1, minWidth: 58, minHeight: 48, borderRadius: 13, backgroundColor: '#D4F8E9', alignItems: 'center', justifyContent: 'center' },
+  quickLabel: { fontSize: 13, fontWeight: '800', color: '#134336' },
   privacyActionRow: {
     flexDirection: 'row',
     alignItems: 'center',

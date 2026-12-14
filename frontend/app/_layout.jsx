@@ -8,7 +8,7 @@ import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { StorageProvider } from '../src/context/StorageContext';
 import { PresetsProvider } from '../src/context/PresetsContext';
 import { PremiumProvider, usePremium } from '../src/context/PremiumContext';
-import { initAdMob, prepareInterstitial, prepareRewarded } from '../src/services/admob';
+import { setFreeTier } from '../src/services/adService';
 import { installGlobalErrorReporter } from '../src/services/analyticsService';
 import { extractFileNameFromUri } from '../src/utils/fileUtils';
 
@@ -26,7 +26,7 @@ const isExternalDocumentUrl = (url) => {
 
 function RootNavigation() {
   const { theme, isDark } = useTheme();
-  const { isPremium } = usePremium();
+  const { isPremium, isLoading } = usePremium();
   const router = useRouter();
   const handledUrlRef = useRef(null);
 
@@ -62,13 +62,10 @@ function RootNavigation() {
 
   useEffect(() => {
     installGlobalErrorReporter();
-    // Initialize AdMob and prepare interstitial + rewarded ads if free tier
-    (async () => {
-      await initAdMob();
-      prepareInterstitial(isPremium);
-      prepareRewarded(isPremium);
-    })();
-  }, [isPremium]);
+  }, []);
+  useEffect(() => {
+    setFreeTier(!isLoading && !isPremium);
+  }, [isLoading, isPremium]);
 
   return (
     <>

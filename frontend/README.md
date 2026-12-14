@@ -1,92 +1,51 @@
-# FormFit Android Frontend
+# FormFit for Android
 
-FormFit is a commercial-grade, privacy-respecting Android application for document preparation, passport photos, signature optimization, iterative image compression, and local PDF manipulation.
+Start with one promise for students and job applicants. Pick a photo limit, check the result, then save it without signing in or watching a video. Photo tools, PDF merge, split, compression and PDF creation work locally. Word conversion uploads a document after the user confirms the destination.
 
----
+## Run and verify
 
-## 🚀 Key Features
+From the repository root, use Node 24 and run the following commands.
 
-### 1. Photo Studio & Passport Photo Maker
-- Standard national dimensions: US Passport (2×2 in), India Passport (3.5×4.5 cm), Schengen Visa, UK HM Passport, Canada.
-- Measurement units: `cm`, `mm`, `in`, and `px`.
-- High precision DPI scaling (72, 150, 200, 300, 600 DPI).
-- Background backdrop adjustments (White, Light Blue, Light Cream, Gray).
-- Multi-photo sheet generator (1, 4, 6, 8 copies ready for 4×6 photo paper).
-- Formats: JPG (with quality control) and PNG (lossless).
-
-### 2. Signature Studio
-- Automatic ink separation from paper shadows.
-- User-adjustable threshold slider (20% to 90%).
-- Dimension presets (140×60 px exam standard, 200×100 px bank/ID standard).
-- Strict KB enforcement (e.g., guaranteed output ≤ 20 KB).
-- Live before/after inspection preview.
-
-### 3. Smart Image Compressor
-- Preset file sizes: 10 KB, 20 KB, 50 KB, 100 KB, 200 KB, and custom KB targets.
-- Binary search iterative quality optimization.
-- Actual filesystem validation via `FileSystem.getInfoAsync`.
-- Original vs compressed visual comparison with space savings percentage.
-
-### 4. PDF Studio
-- Convert single or multiple images into a clean PDF.
-- Page reordering, page margins (0, 10mm, 20mm), page size (A4, Letter), and orientation (Portrait/Landscape).
-- Merge multiple PDF documents locally using `pdf-lib`.
-- Split PDF documents by page selection or range (e.g. "1-3, 5").
-- 100% offline device processing — zero document transmission.
-
-### 5. Requirements Presets
-- Built-in presets for common examinations (UPSC, SSC, PAN card, Visas).
-- Full custom preset creation, editing, and deletion.
-- One-tap "Apply to Photo Studio" workflow.
-
-### 6. Backend Integration & Cloud Resilience
-- Health check (`GET /api/v1/health`)
-- Remote configuration with 1-hour caching (`GET /api/v1/config`)
-- User feedback submission with rate limiting (`POST /api/v1/feedback`)
-- Google Play purchase token verification (`POST /api/v1/premium/verify`)
-- **Dual Connection Strategy** for real devices and emulators:
-  - Physical Phone (Expo Go on same Wi-Fi): `http://192.168.2.78:3005`
-  - Android Emulator: `http://10.0.2.2:3005`
-  - Automatic fallback & offline detection: the app tests both targets and falls back smoothly to offline mode if unreachable.
-- Autonomous offline operation when backend is unavailable.
-
-### 7. Google AdMob Monetization (Ad-Gated Strategy)
-- Integrated official Google Mobile Ads test units:
-  - Banner: `ca-app-pub-3940256099942544/6300978111`
-  - Interstitial: `ca-app-pub-3940256099942544/1033173712`
-  - Rewarded: `ca-app-pub-3940256099942544/5224354917`
-- **Ad-Gated Operation Strategy** (per `FRONTEND_INTEGRATION.md`):
-  - Every document export/save operation increments `operation_count` via `trackOperation()`.
-  - An interstitial ad is prompted every `operationAdFrequency` operations (default: 3).
-  - Strict 60-second cooldown (`interstitialCooldownSeconds`) ensures ads are never spammed.
-  - Ads are never shown during active editing or cropping — only after save completion.
-- 100% ad suppression for FormFit Pro users.
-
----
-
-## 📱 Running the Application
-
-### Start Development Server
-```bash
+```sh
 cd frontend
-npm start
+npm ci
+node --experimental-vm-modules --test checks/release.cjs
+npx expo export --platform android
+npx expo run:android
 ```
 
-### Run on Android Device / Emulator
-```bash
-cd frontend
-npm run android
-```
+The export checks the JS bundle. The last command needs the Android SDK, a JDK and a device or emulator. Use a native build to test ads and billing. Expo Go does not include these native modules.
 
-Press `a` in the terminal to launch the app on a connected Android device or emulator.
-Scan the QR code with the Expo Go app for instant on-device testing.
+## Connect services
 
----
+Copy .env.example to .env.local for local testing. Set the corresponding variables in the selected build environment for EAS. Never bundle Play service account keys, signing credentials or server secrets.
 
-## 🛠️ Build for Production (APK / AAB)
+| Variable | Value |
+| --- | --- |
+| EXPO_PUBLIC_API_URL | Verified HTTPS origin of your FormFit backend without a path. Leave empty to disable uploads. Development also accepts HTTP for a local test server. |
+| FORMFIT_LIVE_ADS | Keep false during testing. Set true only for the production Android build. |
+| ADMOB_ANDROID_APP_ID | Your AdMob application ID for com.formfit.app, containing a tilde |
+| EXPO_PUBLIC_ADMOB_BANNER_ID | Your anchored adaptive banner unit ID, containing a slash |
+| EXPO_PUBLIC_ADMOB_REWARDED_ID | Your distinct rewarded video unit ID, containing a slash |
 
-```bash
-# Using EAS Build:
-npx eas-cli build --platform android --profile production
-```
+Debug builds use Google sample units. Releases without live configuration request no ads. Rebuild the native app when switching app IDs. The banner appears on Home only. A completed optional video grants one hour without banners and 600 DPI for the current session. The remaining hour also survives restarts. No interstitials or export quotas are used.
 
+## Before inviting users
+
+1. Run on a lower-memory Android phone in airplane mode. Check a large camera image against all four size buttons. Verify byte counts in Files, inspect legibility and reopen a merged PDF. Try a full disk and a damaged PDF. Make sure a rejected export is never listed as successful.
+2. Test with synthetic documents on a server you control. Check cancellation produces no upload, then verify both Word conversion directions, download, timeouts, file cleanup, and retention. Publish accurate privacy and terms pages at /privacy and /terms. Check the server logs, crash reporting and Play Data safety disclosures. Avoid promising instant deletion.
+3. In AdMob, register the Android app and configure Privacy & messaging. Test consent, privacy choices in Settings, no fill, early close, earned rewards, expiry, restart and Pro suppression with sample ads. Check banners do not overlap system navigation. Never click live ads to test them.
+4. Link the developer website in the Play listing, publish the account-specific app-ads.txt at its root and check app readiness in AdMob. Use internal testing before public rollout.
+5. New Pro sales are disabled. Before enabling checkout, use Play prices and verified product IDs, verify purchases on the server before acknowledgement, handle pending transactions and test restore, expiration, cancellation and refunds with Play license testers. Do not rely on cached subscription status alone.
+
+## First listing and revenue check
+
+Suggested title: **FormFit: Photo Size & PDF**
+
+Short description: **Resize photos to a KB limit, clean signatures and merge PDFs offline.**
+
+Show the 50 KB shortcut, a readable before/after result with actual size, and the PDF page order screen. Use synthetic files. Invite a small group of applicants to submit a photo to a real form and record where they get stuck. Check portal requirements before recommending a preset.
+
+Compare completed tasks, rejected uploads and repeat use before changing ad placement. Use Play Console for stability and acquisition, and AdMob reports for impressions and earnings. For each format, estimated revenue equals impressions divided by 1,000 times observed eCPM. Subtract hosting and conversion costs. Downloads alone cannot predict profit.
+
+[Google test ads](https://developers.google.com/admob/android/test-ads) · [Consent](https://docs.page/invertase/react-native-google-mobile-ads/european-user-consent) · [App verification](https://support.google.com/admob/answer/14538460)

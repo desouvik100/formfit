@@ -4,14 +4,11 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { API_ENDPOINTS, EMULATOR_URL } from '../config/api';
+import { API_ENDPOINTS, BACKEND_URL } from '../config/api';
 import { fetchAndCacheConfig } from './configService';
 
 export const checkBackendConnection = async () => {
-  const targets = [
-    API_ENDPOINTS.HEALTH,
-    `${EMULATOR_URL}/api/v1/health`,
-  ];
+  const targets = BACKEND_URL ? [API_ENDPOINTS.HEALTH] : [];
 
   for (const targetUrl of targets) {
     try {

@@ -28,9 +28,8 @@ import { compressImageToTarget } from '../../src/services/imageCompressor';
 import { saveExportedFile, shareFile } from '../../src/utils/fileUtils';
 import { toPixels, fromPixels, UNITS, DEFAULT_DPI, DPI_OPTIONS } from '../../src/utils/unitConverter';
 import {
-  trackOperation,
   showRewardedAd,
-  grantSessionFeatureUnlock,
+  hasRewardedAds,
   hasSessionFeatureUnlock,
   subscribeAdState,
 } from '../../src/services/adService';
@@ -109,6 +108,8 @@ export default function PhotoStudioScreen() {
 
   const [showAdvanced, setShowAdvanced] = useState(sessionAdvancedOpen);
   const [activeEditorRow, setActiveEditorRow] = useState(null); // 'size' | 'unit' | 'dpi' | 'format' | 'focus' | 'zoom' | null
+  const [video, setVideo] = useState(hasRewardedAds);
+  const [watching, setWatching] = useState(false);
   const [has600DpiSessionPass, setHas600DpiSessionPass] = useState(() =>
     hasSessionFeatureUnlock('dpi_600')
   );
@@ -121,6 +122,7 @@ export default function PhotoStudioScreen() {
 
   useEffect(() => {
     const unsub = subscribeAdState(() => {
+      setVideo(hasRewardedAds());
       setHas600DpiSessionPass(hasSessionFeatureUnlock('dpi_600'));
     });
     return () => {
@@ -290,22 +292,17 @@ export default function PhotoStudioScreen() {
   };
 
   const handleWatchRewardedFor600Dpi = async () => {
+    setWatching(true);
     const res = await showRewardedAd();
-    if (res.rewarded || res.unavailable) {
-      grantSessionFeatureUnlock('dpi_600');
+    setWatching(false);
+    if (res.unavailable) Alert.alert('Video unavailable', 'Please try again later.');
+    if (res.rewarded) {
       setHas600DpiSessionPass(true);
       setDpi(600);
       setIsAutoDpi(false);
       switchToCustomFromAdvanced();
       setProcessedResult(null);
-      if (res.unavailable && __DEV__) {
-        Alert.alert(
-          '600 DPI unlocked for session',
-          'Rewarded video preview unavailable in Expo Go; 600 DPI has been unlocked for this session.'
-        );
-      } else {
-        Alert.alert('600 DPI unlocked', '600 DPI export is unlocked for your current session.');
-      }
+      Alert.alert('600 DPI unlocked', 'Enjoy 600 DPI this session and one hour without ads.');
     }
   };
 
@@ -318,13 +315,13 @@ export default function PhotoStudioScreen() {
       return;
     }
 
+    if (!video || watching) return Alert.alert('600 DPI unavailable', 'You can still export at 300 DPI.');
     Alert.alert(
       '600 DPI export',
-      'Watch a short ad to unlock 600 DPI for this session, or upgrade to FormFit Pro.',
+      'Watch a video for 600 DPI this session and one hour without ads.',
       [
         { text: 'Keep 300 DPI', style: 'cancel' },
         { text: 'Watch ad', onPress: handleWatchRewardedFor600Dpi },
-        { text: 'Get Pro', onPress: () => router.push('/premium') },
       ]
     );
   };
@@ -414,8 +411,6 @@ export default function PhotoStudioScreen() {
       setPreviewMode('processed');
       setShowExportSheet(true);
 
-      // Show interstitial only after a successful export (frequency-capped inside adService)
-      await trackOperation(null, 'photo_studio');
     } catch (error) {
       Alert.alert('Export failed', error.message || 'Unable to process photo.');
     } finally {
@@ -1349,11 +1344,11 @@ export default function PhotoStudioScreen() {
               </View>
             )}
 
-            {/* Direct Rewarded Unlock inside Advanced */}
-            {!isPremium && (
+            {/* Optional video */}
+            {!isPremium && (video || has600DpiSessionPass) && (
               <TouchableOpacity
                 onPress={handleWatchRewardedFor600Dpi}
-                disabled={has600DpiSessionPass}
+                disabled={watching || has600DpiSessionPass}
                 activeOpacity={0.8}
                 style={[styles.rewardRowBtn, { backgroundColor: theme.surfaceSubtle, marginTop: 6 }]}
               >
@@ -1370,7 +1365,7 @@ export default function PhotoStudioScreen() {
                 >
                   {has600DpiSessionPass
                     ? '600 DPI unlocked for this session'
-                    : 'Watch an ad to unlock 600 DPI'}
+                    : watching ? 'Loading video…' : 'Watch for 600 DPI this session + 1 hour ad-free'}
                 </Text>
               </TouchableOpacity>
             )}

@@ -16,14 +16,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
-import { usePremium } from '../../src/context/PremiumContext';
 import {
   pickImageFromGallery,
   captureImageWithCamera,
 } from '../../src/services/imageProcessor';
 import { processSignature } from '../../src/services/signatureCleaner';
 import { saveExportedFile, shareFile } from '../../src/utils/fileUtils';
-import { trackOperation, showRewardedAd } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import CustomSlider from '../../src/components/common/CustomSlider';
 import ImageFilterBridge from '../../src/components/common/ImageFilterBridge';
@@ -40,7 +38,6 @@ export default function SignatureStudioScreen() {
   const params = useLocalSearchParams();
   const { theme, isDark } = useTheme();
   const { addRecentFile } = useStorage();
-  const { isPremium } = usePremium();
   const bridgeRef = useRef(null);
 
   const [rawSignature, setRawSignature] = useState(null);
@@ -199,18 +196,7 @@ export default function SignatureStudioScreen() {
         );
       }
 
-      const op = await trackOperation(null, 'signature_clean');
-      if (op?.limitExceeded && !isPremium) {
-        Alert.alert(
-          'Daily Free Limit Reached',
-          'Watch a short video ad for 1 hour unlimited exports or upgrade to FormFit Pro.',
-          [
-            { text: 'OK', style: 'cancel' },
-            { text: 'Watch Ad', onPress: () => showRewardedAd() },
-            { text: 'Go Pro', onPress: () => router.push('/premium') },
-          ]
-        );
-      }
+
     } catch (err) {
       Alert.alert('Save Failed', err.message);
     }

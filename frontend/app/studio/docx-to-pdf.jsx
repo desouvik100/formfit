@@ -1,3 +1,4 @@
+import { confirmUpload } from '../../src/services/confirmUpload';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -18,12 +19,10 @@ import { usePremium } from '../../src/context/PremiumContext';
 import { convertDocxToPdfApi } from '../../src/services/api';
 import { readFileAsUint8Array, extractFileNameFromUri, shareFile } from '../../src/utils/fileUtils';
 import { formatFileSize } from '../../src/utils/unitConverter';
-import { trackOperation, showRewardedAd } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
 import ConversionProgress from '../../src/components/conversion/ConversionProgress';
 import ConversionLimitations from '../../src/components/conversion/ConversionLimitations';
-import BannerAdView from '../../src/components/ads/BannerAdView';
 import { radius, spacing } from '../../src/theme';
 
 export default function DocxToPdfScreen() {
@@ -123,6 +122,7 @@ export default function DocxToPdfScreen() {
 
     try {
       setIsConverting(true);
+      if (!(await confirmUpload(selectedFile.name))) return;
       setConversionProgress({ stage: 'uploading', message: 'Uploading Word document...' });
 
       const result = await convertDocxToPdfApi({
@@ -145,19 +145,7 @@ export default function DocxToPdfScreen() {
         format: 'pdf',
       });
 
-      const op = await trackOperation(null, 'docx_to_pdf');
-      if (op?.limitExceeded && !isPremium) {
-        Alert.alert(
-          'Daily Free Limit Reached',
-          'Watch a short video ad for 1 hour unlimited exports or upgrade to FormFit Pro.',
-          [
-            { text: 'OK', style: 'cancel' },
-            { text: 'Watch Ad', onPress: () => showRewardedAd() },
-            { text: 'Go Pro', onPress: () => router.push('/premium') },
-          ]
-        );
-      } else {
-        Alert.alert(
+      Alert.alert(
           'Conversion Complete',
           `Converted to PDF in ${Math.max(1, Math.round((result.conversionTimeMs || 1000) / 1000))}s.`,
           [
@@ -165,7 +153,6 @@ export default function DocxToPdfScreen() {
             { text: 'Done', style: 'cancel' },
           ]
         );
-      }
     } catch (err) {
       setConversionProgress(null);
       Alert.alert('Conversion Failed', err.message || 'Unable to convert Word document.');
@@ -203,11 +190,11 @@ export default function DocxToPdfScreen() {
             </View>
             <Text style={[styles.emptyTitle, { color: theme.text }]}>Choose Word Document</Text>
             <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
-              Supports .docx & .doc up to {isPremium ? '100 MB' : '25 MB'} · Auto-deleted after export
+              Supports .docx & .doc up to {isPremium ? '100 MB' : '25 MB'} · Online conversion
             </Text>
 
             <TouchableOpacity
-              onPress={handlePickDocx}
+              disabled={isConverting} onPress={handlePickDocx}
               style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
               activeOpacity={0.85}
             >
@@ -230,7 +217,7 @@ export default function DocxToPdfScreen() {
                     {selectedFile.sizeFormatted} • Microsoft Word
                   </Text>
                 </View>
-                <TouchableOpacity onPress={handlePickDocx} style={styles.changeBtn}>
+                <TouchableOpacity disabled={isConverting} onPress={handlePickDocx} style={styles.changeBtn}>
                   <Text style={[styles.changeBtnText, { color: theme.primary }]}>Change</Text>
                 </TouchableOpacity>
               </View>
@@ -327,7 +314,6 @@ export default function DocxToPdfScreen() {
         <ConversionLimitations theme={theme} type="docx-to-pdf" />
       </ScrollView>
 
-      <BannerAdView />
     </SafeAreaView>
   );
 }

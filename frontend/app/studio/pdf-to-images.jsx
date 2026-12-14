@@ -27,10 +27,8 @@ import {
 } from '../../src/utils/fileUtils';
 import { base64ToUint8, createZipArchive, uint8ToBase64 } from '../../src/utils/zipUtils';
 import { formatFileSize } from '../../src/utils/unitConverter';
-import { trackOperation } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
-import BannerAdView from '../../src/components/ads/BannerAdView';
 import { radius, spacing } from '../../src/theme';
 
 const QUALITY_OPTIONS = [
@@ -288,7 +286,6 @@ export default function PdfToImagesScreen() {
           format: 'zip',
         });
 
-        await trackOperation(null, 'pdf_to_images');
         setExportResult({
           mode: 'zip',
           uri: saved.uri,
@@ -323,7 +320,6 @@ export default function PdfToImagesScreen() {
           });
         }
 
-        await trackOperation(null, 'pdf_to_images');
         setExportResult({
           mode: 'separate',
           uri: savedItems[0]?.uri,
@@ -750,7 +746,6 @@ export default function PdfToImagesScreen() {
         )}
       </ScrollView>
 
-      <BannerAdView />
     </SafeAreaView>
   );
 }

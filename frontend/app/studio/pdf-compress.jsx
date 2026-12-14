@@ -25,10 +25,8 @@ import {
 } from '../../src/utils/fileUtils';
 import { base64ToUint8, uint8ToBase64 } from '../../src/utils/zipUtils';
 import { formatFileSize } from '../../src/utils/unitConverter';
-import { trackOperation } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
-import BannerAdView from '../../src/components/ads/BannerAdView';
 import { radius, spacing } from '../../src/theme';
 
 const LEVELS = [
@@ -206,8 +204,7 @@ export default function PdfCompressScreen() {
         intermediates: true,
       }).catch(() => {});
 
-      const b64 = uint8ToBase64(outBytes);
-      await writePdfToFile(destUri, outBytes, b64);
+      await writePdfToFile(destUri, outBytes);
 
       const info = await FileSystem.getInfoAsync(destUri).catch(() => null);
       const finalBytes = info?.size || outBytes.length;
@@ -222,7 +219,6 @@ export default function PdfCompressScreen() {
         format: 'pdf',
       });
 
-      await trackOperation(null, 'pdf_compress');
 
       setResult({
         uri: destUri,
@@ -505,7 +501,6 @@ export default function PdfCompressScreen() {
         )}
       </ScrollView>
 
-      <BannerAdView />
     </SafeAreaView>
   );
 }

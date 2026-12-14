@@ -13,7 +13,6 @@ import { useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
-import { usePremium } from '../../src/context/PremiumContext';
 import {
   pickImageFromGallery,
   captureImageWithCamera,
@@ -21,7 +20,6 @@ import {
 } from '../../src/services/imageProcessor';
 import { generatePassportPrintSheet } from '../../src/services/pdfEngine';
 import { saveExportedFile, shareFile } from '../../src/utils/fileUtils';
-import { trackOperation, showRewardedAd } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
 import Button from '../../src/components/common/Button';
@@ -111,7 +109,6 @@ const PASSPORT_PRESETS = [
 export default function PassportStudioScreen() {
   const { theme, isDark } = useTheme();
   const { addRecentFile } = useStorage();
-  const { isPremium } = usePremium();
   const router = useRouter();
   const bridgeRef = useRef(null);
 
@@ -270,18 +267,7 @@ export default function PassportStudioScreen() {
         }
       }
 
-      const op = await trackOperation(null, 'passport_photo');
-      if (op?.limitExceeded && !isPremium) {
-        Alert.alert(
-          'Daily Free Limit Reached',
-          'Watch a short video ad for 1 hour unlimited exports or upgrade to FormFit Pro.',
-          [
-            { text: 'OK', style: 'cancel' },
-            { text: 'Watch Ad', onPress: () => showRewardedAd() },
-            { text: 'Go Pro', onPress: () => router.push('/premium') },
-          ]
-        );
-      }
+
     } catch (err) {
       Alert.alert('Save Failed', err.message);
     }

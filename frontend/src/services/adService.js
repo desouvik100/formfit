@@ -1,361 +1,127 @@
-/**
- * Google AdMob Service
- * Manages ad initialization and display
- */
-
-import mobileAds, {
-  MaxAdContentRating,
-  InterstitialAd,
-  RewardedAd,
-  BannerAd,
-  BannerAdSize,
-  TestIds,
-  AdEventType,
-  RewardedAdEventType,
-} from 'react-native-google-mobile-ads';
+import { Platform } from 'react-native';
+import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getAdUnitId } from '../config/adConfig';
 
-// Ad Unit IDs (use test IDs for development)
-const AD_UNITS = __DEV__
-  ? {
-      banner: TestIds.BANNER,
-      interstitial: TestIds.INTERSTITIAL,
-      rewarded: TestIds.REWARDED,
-    }
-  : {
-      banner: 'ca-app-pub-xxxxx/xxxxx', // Replace with your real IDs
-      interstitial: 'ca-app-pub-xxxxx/xxxxx',
-      rewarded: 'ca-app-pub-xxxxx/xxxxx',
-    };
+let sdk;
+if (Platform.OS === 'android' && Constants.executionEnvironment !== 'storeClient') {
+  try { sdk = require('react-native-google-mobile-ads'); } catch {}
+}
 
-// Ad frequency management
-const AD_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes between interstitials
-const LAST_AD_SHOWN_KEY = 'last_ad_shown_timestamp';
-const AD_FREE_UNTIL_KEY = 'ad_free_until';
+const passKey = '@formfit_banner_pass_v1';
+const listeners = new Set();
+let passUntil = 0;
+let expiry;
+let active = false;
+let ready = false;
+let busy = false;
+let privacyRequired = false;
+let sessionDpi = false;
+let initializing;
+let generation = 0;
 
-let interstitialAd = null;
-let rewardedAd = null;
-let isInitialized = false;
+export function subscribeAdState(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+function notify() {
+  for (const listener of listeners) listener();
+}
+function updatePass(until) {
+  clearTimeout(expiry);
+  const remaining = until - Date.now();
+  passUntil = remaining > 0 && remaining <= 3600000 ? until : 0;
+  if (passUntil) expiry = setTimeout(() => updatePass(0), remaining);
+  notify();
+}
 
-/**
- * Initialize AdMob
- */
-export const initializeAds = async () => {
-  if (isInitialized) return true;
+export const getTempAdFreeRemainingMinutes = () => Math.max(0, Math.ceil((passUntil - Date.now()) / 60000));
+export const hasSessionFeatureUnlock = key => key === 'dpi_600' && (sessionDpi || passUntil > Date.now());
+export const needsPrivacyOptions = () => privacyRequired;
+export const hasRewardedAds = () => active && ready && !!getAdUnitId('rewarded');
+export const getBanner = () => active && ready && !getTempAdFreeRemainingMinutes()
+  ? { Component: sdk.BannerAd, size: sdk.BannerAdSize.ANCHORED_ADAPTIVE_BANNER, id: getAdUnitId('banner') }
+  : null;
 
+async function configure(privacy = false) {
+  ready = false;
+  notify();
   try {
-    await mobileAds().initialize();
-
-    // Set ad request configuration
-    await mobileAds().setRequestConfiguration({
-      maxAdContentRating: MaxAdContentRating.PG,
-      tagForChildDirectedTreatment: false,
-      tagForUnderAgeOfConsent: false,
-    });
-
-    isInitialized = true;
-    console.log('✅ AdMob initialized successfully');
+    if (privacy) await sdk.AdsConsent.showPrivacyOptionsForm();
+    else await sdk.AdsConsent.gatherConsent();
+    const info = await sdk.AdsConsent.getConsentInfo();
+    privacyRequired = info.privacyOptionsRequirementStatus === sdk.AdsConsentPrivacyOptionsRequirementStatus.REQUIRED;
+    if (info.canRequestAds && active) {
+      await sdk.default().initialize();
+      ready = true;
+    }
     return true;
-  } catch (error) {
-    console.error('❌ AdMob initialization failed:', error);
+  } catch {
     return false;
+  } finally {
+    notify();
   }
-};
+}
 
-/**
- * Check if user has premium (ad-free)
- */
-export const isUserPremium = async () => {
-  try {
-    const premiumStatus = await AsyncStorage.getItem('user_premium');
-    return premiumStatus === 'true';
-  } catch (error) {
-    return false;
+export async function setFreeTier(enabled) {
+  active = enabled;
+  generation++;
+  notify();
+  if (!enabled || !sdk || !getAdUnitId('banner')) return;
+  if (!initializing) {
+    initializing = (async () => {
+      try { updatePass(Number(await AsyncStorage.getItem(passKey))); } catch {}
+      await configure();
+    })().finally(() => { initializing = null; });
   }
-};
+  await initializing;
+}
 
-/**
- * Check if user has temporary ad-free (from rewarded ad)
- */
-export const hasTemporaryAdFree = async () => {
+export async function openAdPrivacy() {
+  if (busy || initializing || !sdk) return false;
+  generation++;
+  initializing = configure(true).finally(() => { initializing = null; });
+  return initializing;
+}
+
+// Load only after a deliberate tap. A close, timeout or load failure earns nothing.
+export async function showRewardedAd() {
+  if (!hasRewardedAds() || busy) return { unavailable: true };
+  busy = true;
+  const start = generation;
   try {
-    const adFreeUntil = await AsyncStorage.getItem(AD_FREE_UNTIL_KEY);
-    if (!adFreeUntil) return false;
-
-    const adFreeTimestamp = parseInt(adFreeUntil, 10);
-    return Date.now() < adFreeTimestamp;
-  } catch (error) {
-    return false;
-  }
-};
-
-/**
- * Check if enough time has passed since last ad
- */
-const canShowAd = async () => {
-  try {
-    const lastAdShown = await AsyncStorage.getItem(LAST_AD_SHOWN_KEY);
-    if (!lastAdShown) return true;
-
-    const lastAdTimestamp = parseInt(lastAdShown, 10);
-    const timeSinceLastAd = Date.now() - lastAdTimestamp;
-
-    return timeSinceLastAd >= AD_COOLDOWN_MS;
-  } catch (error) {
-    return true;
-  }
-};
-
-/**
- * Update last ad shown timestamp
- */
-const updateLastAdShown = async () => {
-  try {
-    await AsyncStorage.setItem(LAST_AD_SHOWN_KEY, Date.now().toString());
-  } catch (error) {
-    console.error('Failed to update last ad shown:', error);
-  }
-};
-
-/**
- * Load Interstitial Ad
- */
-export const loadInterstitialAd = () => {
-  return new Promise((resolve, reject) => {
-    if (!isInitialized) {
-      reject(new Error('AdMob not initialized'));
-      return;
-    }
-
-    interstitialAd = InterstitialAd.createForAdRequest(AD_UNITS.interstitial);
-
-    const unsubscribeLoaded = interstitialAd.addAdEventListener(
-      AdEventType.LOADED,
-      () => {
-        console.log('✅ Interstitial ad loaded');
-        unsubscribeLoaded();
-        resolve(interstitialAd);
-      }
-    );
-
-    const unsubscribeError = interstitialAd.addAdEventListener(
-      AdEventType.ERROR,
-      (error) => {
-        console.error('❌ Interstitial ad failed to load:', error);
-        unsubscribeError();
-        reject(error);
-      }
-    );
-
-    interstitialAd.load();
-  });
-};
-
-/**
- * Show Interstitial Ad (after conversion completes)
- */
-export const showInterstitialAd = async () => {
-  try {
-    // Check if user is premium or has temporary ad-free
-    const isPremium = await isUserPremium();
-    if (isPremium) {
-      console.log('⏭️ Skipping ad (premium user)');
-      return { shown: false, reason: 'premium' };
-    }
-
-    const hasAdFree = await hasTemporaryAdFree();
-    if (hasAdFree) {
-      console.log('⏭️ Skipping ad (temporary ad-free)');
-      return { shown: false, reason: 'ad_free' };
-    }
-
-    // Check cooldown
-    const canShow = await canShowAd();
-    if (!canShow) {
-      console.log('⏭️ Skipping ad (cooldown)');
-      return { shown: false, reason: 'cooldown' };
-    }
-
-    // Load and show ad
-    await loadInterstitialAd();
-
-    return new Promise((resolve) => {
-      const unsubscribeDismissed = interstitialAd.addAdEventListener(
-        AdEventType.CLOSED,
-        () => {
-          console.log('✅ Interstitial ad closed');
-          unsubscribeDismissed();
-          updateLastAdShown();
-          resolve({ shown: true, completed: true });
-        }
-      );
-
-      interstitialAd.show();
+    const ad = sdk.RewardedAd.createForAdRequest(getAdUnitId('rewarded'));
+    return await new Promise(resolve => {
+      let earned = false;
+      const off = [];
+      const finish = result => {
+        clearTimeout(timer);
+        off.splice(0).forEach(unsubscribe => unsubscribe());
+        resolve(result);
+      };
+      const fail = () => finish({ unavailable: true });
+      const timer = setTimeout(fail, 12000);
+      try {
+        off.push(ad.addAdEventListener(sdk.AdEventType.ERROR, fail));
+        off.push(ad.addAdEventListener(sdk.AdEventType.CLOSED, () => finish({ rewarded: earned })));
+        off.push(ad.addAdEventListener(sdk.RewardedAdEventType.EARNED_REWARD, () => {
+          if (earned) return;
+          earned = true;
+          sessionDpi = true;
+          updatePass(Date.now() + 3600000);
+          AsyncStorage.setItem(passKey, String(passUntil)).catch(() => {});
+        }));
+        off.push(ad.addAdEventListener(sdk.RewardedAdEventType.LOADED, async () => {
+          clearTimeout(timer);
+          if (start !== generation || !hasRewardedAds()) return fail();
+          try { await ad.show(); } catch { fail(); }
+        }));
+        ad.load();
+      } catch { fail(); }
     });
-  } catch (error) {
-    console.error('❌ Failed to show interstitial ad:', error);
-    return { shown: false, reason: 'error', error };
+  } catch {
+    return { unavailable: true };
+  } finally {
+    busy = false;
   }
-};
-
-/**
- * Load Rewarded Ad
- */
-export const loadRewardedAd = () => {
-  return new Promise((resolve, reject) => {
-    if (!isInitialized) {
-      reject(new Error('AdMob not initialized'));
-      return;
-    }
-
-    rewardedAd = RewardedAd.createForAdRequest(AD_UNITS.rewarded);
-
-    const unsubscribeLoaded = rewardedAd.addAdEventListener(
-      RewardedAdEventType.LOADED,
-      () => {
-        console.log('✅ Rewarded ad loaded');
-        unsubscribeLoaded();
-        resolve(rewardedAd);
-      }
-    );
-
-    const unsubscribeError = rewardedAd.addAdEventListener(
-      RewardedAdEventType.ERROR,
-      (error) => {
-        console.error('❌ Rewarded ad failed to load:', error);
-        unsubscribeError();
-        reject(error);
-      }
-    );
-
-    rewardedAd.load();
-  });
-};
-
-/**
- * Show Rewarded Ad (watch ad for extra conversions or ad-free time)
- */
-export const showRewardedAd = async (rewardType = 'conversions') => {
-  try {
-    await loadRewardedAd();
-
-    return new Promise((resolve) => {
-      let rewarded = false;
-
-      const unsubscribeEarned = rewardedAd.addAdEventListener(
-        RewardedAdEventType.EARNED_REWARD,
-        (reward) => {
-          console.log('✅ User earned reward:', reward);
-          rewarded = true;
-        }
-      );
-
-      const unsubscribeClosed = rewardedAd.addAdEventListener(
-        AdEventType.CLOSED,
-        async () => {
-          console.log('✅ Rewarded ad closed');
-          unsubscribeEarned();
-          unsubscribeClosed();
-
-          if (rewarded) {
-            // Grant reward based on type
-            if (rewardType === 'conversions') {
-              // Grant 3 extra conversions
-              await grantExtraConversions(3);
-              resolve({ shown: true, rewarded: true, reward: '3 conversions' });
-            } else if (rewardType === 'ad_free') {
-              // Grant 1 hour ad-free
-              await grantTemporaryAdFree(60); // 60 minutes
-              resolve({ shown: true, rewarded: true, reward: '1 hour ad-free' });
-            }
-          } else {
-            resolve({ shown: true, rewarded: false });
-          }
-        }
-      );
-
-      rewardedAd.show();
-    });
-  } catch (error) {
-    console.error('❌ Failed to show rewarded ad:', error);
-    return { shown: false, rewarded: false, error };
-  }
-};
-
-/**
- * Grant extra conversions to user
- */
-const grantExtraConversions = async (count) => {
-  try {
-    const currentExtra = await AsyncStorage.getItem('extra_conversions');
-    const extraCount = currentExtra ? parseInt(currentExtra, 10) : 0;
-    await AsyncStorage.setItem('extra_conversions', (extraCount + count).toString());
-    console.log(`✅ Granted ${count} extra conversions`);
-  } catch (error) {
-    console.error('Failed to grant extra conversions:', error);
-  }
-};
-
-/**
- * Grant temporary ad-free period
- */
-const grantTemporaryAdFree = async (minutes) => {
-  try {
-    const adFreeUntil = Date.now() + minutes * 60 * 1000;
-    await AsyncStorage.setItem(AD_FREE_UNTIL_KEY, adFreeUntil.toString());
-    console.log(`✅ Granted ${minutes} minutes of ad-free`);
-  } catch (error) {
-    console.error('Failed to grant ad-free:', error);
-  }
-};
-
-/**
- * Get extra conversions count
- */
-export const getExtraConversions = async () => {
-  try {
-    const extra = await AsyncStorage.getItem('extra_conversions');
-    return extra ? parseInt(extra, 10) : 0;
-  } catch (error) {
-    return 0;
-  }
-};
-
-/**
- * Use one extra conversion
- */
-export const useExtraConversion = async () => {
-  try {
-    const extra = await getExtraConversions();
-    if (extra > 0) {
-      await AsyncStorage.setItem('extra_conversions', (extra - 1).toString());
-      return true;
-    }
-    return false;
-  } catch (error) {
-    return false;
-  }
-};
-
-/**
- * Banner Ad Unit ID
- */
-export const getBannerAdUnitId = () => AD_UNITS.banner;
-
-/**
- * Export BannerAdSize for use in components
- */
-export { BannerAd, BannerAdSize };
-
-export default {
-  initializeAds,
-  showInterstitialAd,
-  showRewardedAd,
-  isUserPremium,
-  hasTemporaryAdFree,
-  getExtraConversions,
-  useExtraConversion,
-  getBannerAdUnitId,
-  BannerAd,
-  BannerAdSize,
-};
+}
