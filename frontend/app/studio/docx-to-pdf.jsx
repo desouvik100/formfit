@@ -1,3 +1,4 @@
+import { warmup } from '../../src/services/warmup';
 import { confirmUpload } from '../../src/services/confirmUpload';
 import React, { useEffect, useState } from 'react';
 import {
@@ -114,15 +115,27 @@ export default function DocxToPdfScreen() {
     });
   };
 
+  const uploadLock = React.useRef(false);
+  const mounted = React.useRef(true);
+  useEffect(() => {
+    mounted.current=true;
+    warmup();
+    return () => { mounted.current=false; };
+  }, []);
   const handleConvert = async () => {
+    if (uploadLock.current) return;
     if (!selectedFile) {
       Alert.alert('No File', 'Please select a Word document first.');
       return;
     }
 
     try {
+      uploadLock.current=true;
       setIsConverting(true);
       if (!(await confirmUpload(selectedFile.name))) return;
+      setConversionProgress({stage:'connecting',message:'Starting the converter. This may take a minute. No file sent yet.'});
+      if (!(await warmup())) throw new Error('Server unavailable. No file sent. Please try again.');
+      if (!mounted.current) return;
       setConversionProgress({ stage: 'uploading', message: 'Uploading Word document...' });
 
       const result = await convertDocxToPdfApi({
@@ -157,6 +170,7 @@ export default function DocxToPdfScreen() {
       setConversionProgress(null);
       Alert.alert('Conversion Failed', err.message || 'Unable to convert Word document.');
     } finally {
+      uploadLock.current=false;
       setIsConverting(false);
     }
   };

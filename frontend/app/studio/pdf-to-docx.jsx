@@ -1,3 +1,4 @@
+import { warmup } from '../../src/services/warmup';
 import { confirmUpload } from '../../src/services/confirmUpload';
 import React, { useEffect, useState } from 'react';
 import {
@@ -8,7 +9,6 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
-  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -36,7 +36,6 @@ export default function PdfToDocxScreen() {
 
   const [selectedFile, setSelectedFile] = useState(null);
   const [pageCount, setPageCount] = useState(null);
-  const [preserveFormatting, setPreserveFormatting] = useState(true);
   const [isConverting, setIsConverting] = useState(false);
   const [conversionProgress, setConversionProgress] = useState(null);
   const [conversionResult, setConversionResult] = useState(null);
@@ -98,21 +97,32 @@ export default function PdfToDocxScreen() {
     }
   };
 
+  const uploadLock = React.useRef(false);
+  const mounted = React.useRef(true);
+  useEffect(() => {
+    mounted.current=true;
+    warmup();
+    return () => { mounted.current=false; };
+  }, []);
   const handleConvert = async () => {
+    if (uploadLock.current) return;
     if (!selectedFile) {
       Alert.alert('No File', 'Please select a PDF file first.');
       return;
     }
 
     try {
+      uploadLock.current=true;
       setIsConverting(true);
       if (!(await confirmUpload(selectedFile.name))) return;
+      setConversionProgress({stage:'connecting',message:'Starting the converter. This may take a minute. No file sent yet.'});
+      if (!(await warmup())) throw new Error('Server unavailable. No file sent. Please try again.');
+      if (!mounted.current) return;
       setConversionProgress({ stage: 'uploading', message: 'Uploading PDF...' });
 
       const result = await convertPdfToDocxApi({
         fileUri: selectedFile.uri,
         fileName: selectedFile.name,
-        preserveFormatting,
         onProgress: (progress) => {
           setConversionProgress(progress);
         },
@@ -142,6 +152,7 @@ export default function PdfToDocxScreen() {
       setConversionProgress(null);
       Alert.alert('Conversion Failed', err.message || 'Unable to convert document.');
     } finally {
+      uploadLock.current=false;
       setIsConverting(false);
     }
   };
@@ -206,23 +217,6 @@ export default function PdfToDocxScreen() {
                 <TouchableOpacity disabled={isConverting} onPress={handlePickPdf} style={styles.changeBtn}>
                   <Text style={[styles.changeBtnText, { color: theme.primary }]}>Change</Text>
                 </TouchableOpacity>
-              </View>
-
-              <View style={[styles.optionsBox, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}>
-                <View style={styles.optionRow}>
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <Text style={[styles.optionTitle, { color: theme.text }]}>Preserve Paragraph Flow</Text>
-                    <Text style={[styles.optionSub, { color: theme.textSecondary }]}>
-                      Retain headings, paragraph breaks & reading structure
-                    </Text>
-                  </View>
-                  <Switch
-                    value={preserveFormatting}
-                    onValueChange={setPreserveFormatting}
-                    trackColor={{ false: theme.border, true: theme.primary }}
-                    thumbColor="#FFFFFF"
-                  />
-                </View>
               </View>
 
               {isConverting && conversionProgress ? (

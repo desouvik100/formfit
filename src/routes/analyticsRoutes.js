@@ -1,3 +1,4 @@
+import { metricsAccess } from '../middleware/metricsAccess.js';
 /**
  * Analytics & Error Tracking Routes
  */
@@ -8,6 +9,6 @@ import { trackEvent, fetchAnalyticsSummary } from '../controllers/analyticsContr
 const router = express.Router();
 
 router.post('/analytics/event', trackEvent);
-router.get('/analytics/summary', fetchAnalyticsSummary);
+router.get('/analytics/summary', metricsAccess, fetchAnalyticsSummary);
 
 export default router;

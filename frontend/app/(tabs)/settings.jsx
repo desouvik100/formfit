@@ -1,3 +1,6 @@
+import { usageEnabled, setUsageEnabled } from '../../src/services/analyticsService';
+import { Switch } from 'react-native';
+import { LanguagePicker, useLanguage } from '../../src/context/Language';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -36,6 +39,9 @@ const THEME_CHOICES = [
 ];
 
 export default function SettingsScreen() {
+  const [diagnostics,setDiagnostics]=useState(false);
+  useEffect(()=>{usageEnabled().then(setDiagnostics).catch(()=>{});},[]);
+  const { t } = useLanguage();
   const { theme, isDark, themeMode, setThemeMode } = useTheme();
   const { isPremium } = usePremium();
   const {
@@ -242,7 +248,7 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
-        title="Settings"
+        title={t("settings")}
         subtitle="Preferences, privacy & account"
         showBack
         rightAction={
@@ -415,6 +421,15 @@ export default function SettingsScreen() {
           </TouchableOpacity>
         )}
 
+        <Text style={{color:theme.text,fontSize:17,fontWeight:'700'}}>Language · ভাষা · भाषा</Text>
+        <LanguagePicker />
+        {!!BACKEND_URL && <View style={{flexDirection:'row',alignItems:'center',paddingVertical:12,gap:10}}>
+          <Text style={{flex:1,color:theme.text}}>Share optional diagnostics (tool, export, ad and error events, OS and app version). No file names or documents.</Text>
+          <Switch accessibilityLabel="Share diagnostics" value={diagnostics} onValueChange={async next=>{
+            try {await setUsageEnabled(next);setDiagnostics(next);}catch{Alert.alert('Preference could not be saved');}
+          }}/>
+        </View>}
+        <Text style={{color:theme.textSecondary,marginBottom:18}}>Navigation and form checks · Other tools use English</Text>
         {/* Privacy & Storage */}
         <Text style={[styles.sectionTitle, { color: theme.text }]}>
           Privacy & storage

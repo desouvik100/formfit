@@ -1,3 +1,4 @@
+import { trackAdEvent } from '../../services/analyticsService';
 import React, { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -17,7 +18,7 @@ export default function BannerAdView() {
   const { Component, id, size } = banner;
   return (
     <View style={{ alignItems: 'center', paddingVertical: 12 }}>
-      <Component unitId={id} size={size} onAdFailedToLoad={() => setBanner(null)} />
+      <Component onAdImpression={()=>trackAdEvent('banner_impression')} unitId={id} size={size} onAdFailedToLoad={() => setBanner(null)} />
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { pageOrder } from '../../src/utils/formChecks';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -91,7 +92,7 @@ export default function PdfSplitScreen() {
       if (prev.includes(pageNum)) {
         updated = prev.filter((p) => p !== pageNum);
       } else {
-        updated = [...prev, pageNum].sort((a, b) => a - b);
+        updated = [...prev, pageNum];
       }
       setRangeInput(updated.join(', '));
       return updated;
@@ -101,30 +102,8 @@ export default function PdfSplitScreen() {
 
   const handleParseRange = (text) => {
     setRangeInput(text);
-    // Parse "1-3, 5" or "1,2,3"
-    try {
-      const parts = text.split(/[,;\s]+/);
-      const set = new Set();
-      for (const p of parts) {
-        if (!p) continue;
-        if (p.includes('-')) {
-          const [startStr, endStr] = p.split('-');
-          const start = parseInt(startStr, 10);
-          const end = parseInt(endStr, 10);
-          if (!isNaN(start) && !isNaN(end)) {
-            for (let i = Math.min(start, end); i <= Math.max(start, end); i++) {
-              if (i >= 1 && i <= totalPages) set.add(i);
-            }
-          }
-        } else {
-          const num = parseInt(p, 10);
-          if (!isNaN(num) && num >= 1 && num <= totalPages) {
-            set.add(num);
-          }
-        }
-      }
-      setSelectedPages(Array.from(set).sort((a, b) => a - b));
-    } catch {}
+    setSplitResult(null);
+    setSelectedPages(pageOrder(text, totalPages));
   };
 
   const handleSplit = async () => {
@@ -267,12 +246,12 @@ export default function PdfSplitScreen() {
 
               {/* Grid of Page Numbers */}
               <View style={styles.pagesGrid}>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => {
+                {Array.from({ length: Math.min(totalPages,120) }, (_, i) => i + 1).map((num) => {
                   const isSelected = selectedPages.includes(num);
                   return (
                     <TouchableOpacity
                       key={num}
-                      onPress={() => togglePageSelection(num)}
+                      disabled={isSplitting} onPress={() => togglePageSelection(num)}
                       style={[
                         styles.pageBox,
                         {
@@ -289,16 +268,21 @@ export default function PdfSplitScreen() {
                 })}
               </View>
 
+              {totalPages>120 && <Text style={{color:theme.textSecondary}}>First 120 shown. Enter any page number below.</Text>}
               {/* Range Input Field */}
               <View style={styles.rangeInputContainer}>
-                <Text style={[styles.inputLabel, { color: theme.textSecondary }]}>Page Range</Text>
+                <Text style={[styles.inputLabel, { color: theme.textSecondary }]}>Output order · enter pages or reverse a range</Text>
                 <TextInput
+                  editable={!isSplitting}
                   value={rangeInput}
                   onChangeText={handleParseRange}
-                  placeholder="e.g. 1-2, 4"
+                  placeholder="e.g. 3, 2-1"
                   placeholderTextColor={theme.textMuted}
                   style={[styles.input, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
                 />
+                <Text style={{color: selectedPages.length ? theme.textSecondary : theme.danger}}>
+                  {selectedPages.length ? selectedPages.slice(0, 15).join(' → ') + (selectedPages.length > 15 ? ' …' : '') : 'Enter valid page numbers.'}
+                </Text>
               </View>
 
               <Button

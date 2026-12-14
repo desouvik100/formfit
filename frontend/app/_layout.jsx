@@ -1,3 +1,4 @@
+import { LanguageProvider } from '../src/context/Language';
 import React, { useEffect, useRef, useCallback } from 'react';
 import { Linking, StyleSheet } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
@@ -182,7 +183,7 @@ export default function RootLayout() {
           <StorageProvider>
             <PresetsProvider>
               <PremiumProvider>
-                <RootNavigation />
+                <LanguageProvider><RootNavigation /></LanguageProvider>
               </PremiumProvider>
             </PresetsProvider>
           </StorageProvider>

@@ -49,3 +49,46 @@ Show the 50 KB shortcut, a readable before/after result with actual size, and th
 Compare completed tasks, rejected uploads and repeat use before changing ad placement. Use Play Console for stability and acquisition, and AdMob reports for impressions and earnings. For each format, estimated revenue equals impressions divided by 1,000 times observed eCPM. Subtract hosting and conversion costs. Downloads alone cannot predict profit.
 
 [Google test ads](https://developers.google.com/admob/android/test-ads) · [Consent](https://docs.page/invertase/react-native-google-mobile-ads/european-user-consent) · [App verification](https://support.google.com/admob/answer/14538460)
+
+## Application tools review
+
+Use the review branch on a physical Android phone before release. This update adds a local Expo module under modules/formfit. A previous APK or Metro reload alone cannot exercise those additions. Use npm ci, then npx expo run:android from frontend with an Android SDK installed. If you already maintain native edits, preserve them before regenerating Android files.
+
+### What to check first
+
+- Home → Exam presets. Search for SSC, RRB, IBPS, UPSC, JEE, NEET or WBPSC. Each linked notice applies only to the named exam and year. WBPSC 13/2024 covers the category certificate PDF. Older templates marked Example are starting points. Confirm the current portal accepts uploads before preparing a file. Live capture is a separate step.
+- Start with synthetic files. Check minimum and maximum sizes, actual pixel dimensions, encoded format and density. The app measures KB as 1024 bytes. DPI metadata cannot create optical detail. Check legibility, framing, background and name/date requirements manually. Files outside the selected range are blocked in the preset workflow. A cleaner or smaller signature can fall below a minimum. Use a better scan or change permitted dimensions instead of padding data.
+- My files → menu → Rename. Check collisions, reopen renamed files, share them and confirm the originals outside FormFit are unchanged. Switch languages in Settings and restart. Navigation and core form checks are translated. Advanced controls remain in English.
+- In More tools, batch-compress eight images and cancel during an encode. Review how many files were saved. The batch uses a 2400 px input cap. Enter 3,2-1 on the split screen to reverse three pages.
+- Test short Latin OCR text, portrait edges, and a multi-page scan. Google Play services may download scanner components. Manual masking flattens black rectangles into a PNG. Inspect the exported copy for uncovered digits, codes and reflections. The original remains unchanged.
+- On a disposable PDF, test a password in a separate reader with correct and incorrect passwords. Check a watermark on each page. Signature placement adds an image on the last upright page. It does not certify the file. Avoid editing signed originals.
+- Try a sleeping backend, denied consent, interrupted connectivity, and four simultaneous Word requests. The process-local queue runs one job with at most two waiting. An overloaded server returns 503. Jobs are not durable across server restarts. Benchmark on your actual server before accepting public uploads.
+
+### Operator metrics
+
+Set FORMFIT_METRICS_TOKEN to a random secret of at least 32 characters in the server and operator environment only. Set FORMFIT_ORIGIN to your HTTPS server origin in the operator environment. Run the following from the repository root.
+
+```sh
+node scripts/formfit-metrics.mjs
+```
+
+The console report shows opt-in event counts and exports by tool. MongoDB covers the last 24 hours. The in-memory fallback keeps a bounded session sample. The analytics summary and document statistics endpoints are disabled without the token. Do not put it in Expo variables. Events are client-reported and unsuitable for billing. Use Play Console and AdMob for verified sales, retention and revenue.
+
+### Checkout remains off by default
+
+EXPO_PUBLIC_PLAY_CHECKOUT must stay false for public releases until a licensed test passes on Google Play. Use a separate internal build with an HTTPS backend and a configured Play developer account for checkout tests. Only offers with store prices are displayed. Use simple base plans without introductory promotions for this version. The server verifies and acknowledges purchases. Check acknowledgement in Play Console, restore, expiry, refunds and pending orders. A local entitlement lasts at most 24 hours without revalidation. Testers should reconnect to refresh it.
+
+### Store listing draft
+
+Title — FormFit: Photo Size & PDF
+
+Short description — Resize photos for forms, check file sizes and organise PDF pages on your phone.
+
+Suggested screenshot order
+
+1. Choose a 50 KB limit for a sample portrait.
+2. Show the actual JPG, pixel and size checks for a named application.
+3. Reverse pages and share a PDF.
+4. Show the Bengali or Hindi form checks and language selector.
+
+Use synthetic files in every screenshot. Avoid official logos and claims of government affiliation, guaranteed acceptance or universal offline support.

@@ -121,6 +121,7 @@ export const processSignature = async ({
       format: 'jpg',
       enforceMaxKBOnly: true,
       preserveDimensions: true,
+      dimensions: pixelFiltered ? {width:destPxWidth, height:destPxHeight} : undefined,
       dpi,
     });
 

@@ -43,6 +43,7 @@ export default function MyFilesScreen() {
   const {
     recentFiles,
     removeRecentFile,
+    renameExport,
     storageStats,
     refreshRecentFiles,
   } = useStorage();
@@ -57,6 +58,9 @@ export default function MyFilesScreen() {
   const [selectedIds, setSelectedIds] = useState(new Set());
 
   const [refreshing, setRefreshing] = useState(false);
+  const [renaming,setRenaming]=useState(null);
+  const [newName,setNewName]=useState('');
+  const [renamingBusy,setRenamingBusy]=useState(false);
   const [actionSheetItem, setActionSheetItem] = useState(null);
   const [photoPreviewItem, setPhotoPreviewItem] = useState(null);
 
@@ -571,6 +575,22 @@ export default function MyFilesScreen() {
       </Modal>
 
       {/* Action Bottom Sheet */}
+      {renaming && <Modal visible transparent onRequestClose={()=>setRenaming(null)}>
+        <View style={[styles.modalBackdrop,{justifyContent:'center',padding:20}]}>
+          <View style={{backgroundColor:theme.surface,padding:20,borderRadius:20,gap:16,width:'100%'}}>
+            <Text style={{color:theme.text,fontWeight:'700'}}>Rename · extension stays the same</Text>
+            <TextInput value={newName} onChangeText={setNewName} autoFocus maxLength={72}
+              style={{color:theme.text,padding:12,backgroundColor:theme.surfaceSubtle,borderRadius:10}}/>
+            <TouchableOpacity disabled={renamingBusy} onPress={async()=>{
+              setRenamingBusy(true);
+              try {await renameExport(renaming,newName);setRenaming(null);}
+              catch(e){ Alert.alert('Rename failed',e.message); }
+              finally{setRenamingBusy(false);}
+            }}><Text style={{color:theme.primary,padding:8}}>Save name</Text></TouchableOpacity>
+            <TouchableOpacity disabled={renamingBusy} onPress={()=>setRenaming(null)}><Text style={{color:theme.text,padding:8}}>Cancel</Text></TouchableOpacity>
+          </View>
+        </View>
+      </Modal>}
       {actionSheetItem && (
         <Modal
           visible={true}
@@ -594,8 +614,13 @@ export default function MyFilesScreen() {
                 </Text>
               </View>
 
-              <View style={[styles.sheetDivider, { backgroundColor: theme.border }]} />
-
+              <TouchableOpacity style={styles.actionSheetRow} onPress={()=>{
+                setNewName(actionSheetItem.fileName.replace(/\.[^.]+$/,''));
+                setRenaming(actionSheetItem);setActionSheetItem(null);
+              }}>
+                <Ionicons name="pencil-outline" size={18} color={theme.primary}/>
+                <Text style={[styles.actionSheetRowText,{color:theme.text,marginLeft:16}]}>Rename file</Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 style={styles.actionSheetRow}
                 onPress={() => {

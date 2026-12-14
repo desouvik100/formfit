@@ -116,7 +116,7 @@ export const fetchStoreCatalog = async () => {
           : null;
         const priceStr = match?.displayPrice || match?.localizedPrice;
         if (priceStr) {
-          return { ...item, localizedPrice: priceStr };
+          return { ...item, localizedPrice: priceStr, fromStore:true };
         }
       } else {
         const match = Array.isArray(subs)
@@ -127,6 +127,7 @@ export const fetchStoreCatalog = async () => {
         if (v17Offer?.displayPrice || match?.displayPrice) {
           return {
             ...item,
+            fromStore:true,
             localizedPrice: v17Offer?.displayPrice || match.displayPrice,
             offerToken: v17Offer?.offerTokenAndroid || v17Offer?.offerToken || null,
           };
@@ -137,6 +138,7 @@ export const fetchStoreCatalog = async () => {
         if (phase?.formattedPrice) {
           return {
             ...item,
+            fromStore:true,
             localizedPrice: phase.formattedPrice,
             offerToken: offer?.offerToken || null,
           };
@@ -154,6 +156,8 @@ export const fetchStoreCatalog = async () => {
  * Launch Google Play purchase sheet and resolve with verified purchase token
  */
 export const launchPlayPurchase = async (plan) => {
+  if (!plan?.fromStore || process.env.EXPO_PUBLIC_PLAY_CHECKOUT !== 'true' ||
+      (plan.type==='subs' && !plan.offerToken)) throw new Error('This offer is unavailable.');
   if (!hasNativeBilling) {
     throw new Error(
       'Google Play Billing requires an Android Play Store / EAS build and cannot run inside Expo Go.'
@@ -173,14 +177,14 @@ export const launchPlayPurchase = async (plan) => {
     };
 
     const purchaseSub = iapModule.purchaseUpdatedListener(async (purchase) => {
-      if (settled) return;
+      if (settled || purchase.productId !== plan.productId) return;
       settled = true;
       cleanup(purchaseSub, errorSub);
 
-      try {
-        await iapModule.finishTransaction({ purchase, isConsumable: false });
-      } catch {}
-
+      if (purchase.purchaseState !== 'purchased' || !purchase.purchaseToken) {
+        reject(new Error('Purchase pending. Restore after Google Play confirms payment.'));
+        return;
+      }
       resolve({
         purchaseToken: purchase.purchaseToken,
         productId: purchase.productId || purchase.id,

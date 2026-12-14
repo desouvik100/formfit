@@ -1,3 +1,4 @@
+import { usableEntitlement } from '../utils/entitlements';
 /**
  * FormFit Backend API Client
  * Configured per FRONTEND_INTEGRATION.md & API_CONTRACT.md
@@ -137,7 +138,7 @@ const getEntitlementHeaders = async () => {
     const raw = await AsyncStorage.getItem('@formfit_premium_status');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.isPremium && parsed?.purchaseToken && !parsed?.simulated) {
+      if (usableEntitlement(parsed)) {
         return {
           'X-Purchase-Token': parsed.purchaseToken,
           ...(parsed.productId ? { 'X-Product-Id': parsed.productId } : {}),
@@ -265,6 +266,9 @@ const uploadDocumentMultipart = async ({
         json: parsed,
       };
     } catch (uploadErr) {
+      // A network failure can happen after the server has created a job.
+      // Only switch transports if no native upload implementation was present.
+      if (typeof FileSystem.uploadAsync === 'function') throw uploadErr;
       // Secondary upload transport via FormData + fetch
       const formData = new FormData();
       formData.append('file', {
@@ -326,7 +330,7 @@ export const convertPdfToDocxApi = async ({
 
     if (!ok) {
       if (status === 429) {
-        throw new Error('Rate limit exceeded. Free tier: 3 conversions per hour. Upgrade to Premium for 10/hour.');
+        throw new Error('Rate limit exceeded. Please try again later.');
       }
       if (uploadJson.code === 'FILE_TOO_LARGE') {
         throw new Error(uploadJson.message || 'File size exceeds limit (25MB free, 100MB premium).');
@@ -422,7 +426,7 @@ export const convertDocxToPdfApi = async ({
 
     if (!ok) {
       if (status === 429) {
-        throw new Error('Rate limit exceeded. Free tier: 3 conversions per hour. Upgrade to Premium for 10/hour.');
+        throw new Error('Rate limit exceeded. Please try again later.');
       }
       if (uploadJson.code === 'FILE_TOO_LARGE') {
         throw new Error(uploadJson.message || 'File size exceeds limit (25MB free, 100MB premium).');
@@ -491,13 +495,14 @@ const pollConversionJob = async (jobId, statusUrl, onProgress = null) => {
   const maxAttempts = 60; // 60 attempts * 2 seconds = 2 minutes max
   let attempts = 0;
 
-  while (attempts < maxAttempts) {
+  const deadline = Date.now()+120000;
+  while (attempts < maxAttempts && Date.now()<deadline) {
     attempts++;
 
     try {
-      const statusRes = await fetch(`${BACKEND_URL}${statusUrl}`, {
+      const statusRes = await fetchWithTimeout(`${BACKEND_URL}${statusUrl}`, {
         headers: { 'Accept': 'application/json' },
-      });
+      }, Math.min(10000,deadline-Date.now()));
 
       const statusJson = await statusRes.json();
 

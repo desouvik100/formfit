@@ -1,29 +1,43 @@
 import React from 'react';
-import { Stack } from 'expo-router';
+import { Tabs } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
+import { useLanguage } from '../../src/context/Language';
 
-/**
- * Unified Single-Hub Stack Navigator
- * Opens directly into Home (index) and pushes Photo Studio, PDF Builder, Documents, and Settings as cards
- * without a bottom tab bar competing for vertical space.
- */
+const tabs = [
+  ['index', 'home', 'home'],
+  ['photo', 'photo', 'image'],
+  ['pdf', 'pdf', 'documents'],
+  ['files', 'files', 'folder'],
+  ['settings', 'settings', 'settings'],
+];
 export default function HubLayout() {
   const { theme } = useTheme();
-
+  const { t } = useLanguage();
   return (
-    <Stack
+    <Tabs
       initialRouteName="index"
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: theme.background },
-        animation: 'slide_from_right',
+        tabBarHideOnKeyboard: true,
+        tabBarStyle: { backgroundColor: theme.surface, borderTopColor: theme.border },
+        tabBarActiveTintColor: theme.primary,
+        tabBarInactiveTintColor: theme.textSecondary,
       }}
     >
-      <Stack.Screen name="index" />
-      <Stack.Screen name="photo" />
-      <Stack.Screen name="pdf" />
-      <Stack.Screen name="files" />
-      <Stack.Screen name="settings" />
-    </Stack>
+      {tabs.map(([name, key, icon]) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{
+            title: t(key),
+            tabBarIcon: ({ focused, color }) => (
+              <Ionicons name={focused ? icon : icon + '-outline'} size={22} color={color} />
+            ),
+          }}
+        />
+      ))}
+    </Tabs>
   );
 }

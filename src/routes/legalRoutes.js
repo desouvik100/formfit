@@ -39,11 +39,13 @@ router.get('/privacy', (req, res) => {
     <h2>1. On-Device Processing Guarantee</h2>
     <p>FormFit processes Passport Photos, Photo Resizing, Signature Cleaning, Image Compression, Images-to-PDF, PDF Merge, and PDF Split <strong>100% locally on your device</strong>. Those files never leave your phone.</p>
     <h2>2. Cloud Document Conversions (PDF &harr; DOCX)</h2>
-    <p>When you explicitly use <strong>PDF to Word</strong> or <strong>Word to PDF</strong>, your document is transmitted over HTTPS solely to perform format conversion and is automatically deleted from temporary server storage within 1 hour.</p>
+    <p>When you explicitly use <strong>PDF to Word</strong> or <strong>Word to PDF</strong>, your document is transmitted over HTTPS solely to perform format conversion and stored temporarily for processing and download. Cleanup runs periodically.</p>
     <h2>3. Advertising (Google AdMob)</h2>
-    <p>The free tier displays banner, interstitial, and optional rewarded ads served by Google AdMob. In regions requiring consent (such as the EEA and UK), FormFit requests consent via Google's User Messaging Platform before serving personalized ads. Premium users see zero advertisements.</p>
+    <p>The free tier displays a Home banner and optional rewarded videos served by Google AdMob. In regions requiring consent (such as the EEA and UK), FormFit requests consent via Google's User Messaging Platform before serving personalized ads. Premium users see zero advertisements.</p>
     <h2>4. In-App Purchases (Google Play Billing)</h2>
     <p>All payments are processed securely by Google Play. We store only a SHA-256 cryptographic hash of your purchase token to verify your Pro entitlement across sessions.</p>
+    <h2>Optional diagnostics</h2>
+    <p>If enabled in Settings, FormFit sends export counts by tool, app version, operating system, ad events and error categories to its server. These events omit document contents, file names and account identifiers. You can turn them off in Settings.</p>
     <h2>5. User Feedback &amp; Contact</h2>
     <p>If you submit in-app feedback, we collect your message and basic device OS metadata solely to troubleshoot issues. Feedback entries automatically expire after 90 days.</p>
   `));

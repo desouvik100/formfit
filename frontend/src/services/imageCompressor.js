@@ -38,12 +38,17 @@ export const compressImageToTarget = async ({
   preserveDimensions = false,
   dpi = null,
   onProgress = null,
+  shouldCancel = () => false,
 }) => {
   if (!sourceUri) {
     throw new Error('sourceUri is required for image compression');
   }
 
   if (!Number.isFinite(targetKB) || targetKB <= 0) throw new Error('Invalid size limit.');
+  const checkCancelled = () => {
+    if (shouldCancel()) throw new Error('Compression cancelled');
+  };
+  checkCancelled();
   const targetBytes = targetKB * 1024;
   const initialInfo = await FileSystem.getInfoAsync(sourceUri);
   const initialSizeBytes = initialInfo.size || 0;
@@ -111,6 +116,7 @@ export const compressImageToTarget = async ({
 
   const tempUrisToCleanup = [];
   const runManipulate = async (scale, qualityVal) => {
+    checkCancelled();
     const actions = [];
     if (scale < 0.995) {
       const targetW = Math.max(48, Math.round(origWidth * scale));
@@ -122,6 +128,7 @@ export const compressImageToTarget = async ({
     });
     if (!res.uri || res.uri === sourceUri) throw new Error('Unable to create a compressed copy.');
     tempUrisToCleanup.push(res.uri);
+    checkCancelled();
     if (dpi) {
       await embedImageDpiOnFile(res.uri, normalizedFmt, dpi);
     }
@@ -193,7 +200,7 @@ export const compressImageToTarget = async ({
         break;
       }
 
-      // 6-step precision binary search between 0.14 and 0.94 to land right under targetBytes
+      // Track the highest quality that fits, even when file sizes tie.
       let lowQ = 0.14;
       let highQ = 0.94;
       bestResult = minProbe.sizeBytes <= targetBytes ? minProbe : null;
@@ -208,7 +215,7 @@ export const compressImageToTarget = async ({
         }
 
         if (cand.sizeBytes <= targetBytes) {
-          if (!bestResult || cand.sizeBytes > bestResult.sizeBytes) {
+          if (!bestResult || cand.quality > bestResult.quality) {
             bestResult = cand;
           }
           lowQ = midQ;
@@ -219,7 +226,7 @@ export const compressImageToTarget = async ({
           highQ = midQ;
         }
 
-        if (bestResult && Math.abs(targetBytes - bestResult.sizeBytes) / targetBytes < 0.03) {
+        if (bestResult && Math.abs(targetBytes - bestResult.sizeBytes) / targetBytes < 0.005) {
           break;
         }
       }
@@ -233,6 +240,7 @@ export const compressImageToTarget = async ({
       bestResult = smallestCandidate;
     }
 
+    checkCancelled();
     outputUri = bestResult.uri;
   } finally {
     for (const uri of tempUrisToCleanup) {

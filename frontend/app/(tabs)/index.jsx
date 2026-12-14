@@ -1,3 +1,4 @@
+import { useLanguage } from '../../src/context/Language';
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   View,
@@ -32,6 +33,9 @@ import { shadows } from '../../src/theme';
 const TARGETS = [20, 50, 100, 200];
 
 const ALL_SEARCHABLE_TOOLS = [
+  {id:'toolbox',title:'Document tools',subtitle:'Scan, OCR and more',route:'/studio/toolbox',
+    icon:'scan-outline',iconColor:'#126650',keywords:'password protect lock sign signature pdf scan ocr watermark aadhaar id mask batch background remove'},
+
   {
     id: 'passport',
     title: 'Passport and ID studio',
@@ -66,12 +70,12 @@ const ALL_SEARCHABLE_TOOLS = [
   {
     id: 'presets',
     title: 'Exam presets',
-    subtitle: 'UPSC, SSC & Visa quick flow',
+    subtitle: 'SSC, IBPS and RRB forms',
     route: '/studio/presets',
     icon: 'bookmarks-outline',
     iconColor: '#D97706',
     bgTint: '#FEF3C7',
-    keywords: 'exam preset upsc ssc neet visa passport 50 kb',
+    keywords: 'exam preset ssc cgl chsl upsc wbpsc jee neet certificate banking ibps rrb railway visa passport 50 kb',
   },
   {
     id: 'compress',
@@ -171,6 +175,7 @@ const pdfTools = ['img-to-pdf', 'pdf-compress', 'pdf-merge', 'pdf-split', 'pdf-t
   .map(id => availableTools.find(tool => tool.id === id)).filter(Boolean);
 
 export default function HomeScreen() {
+  const { t } = useLanguage();
   const { theme, isDark } = useTheme();
   const {
     recentFiles,
@@ -348,7 +353,7 @@ export default function HomeScreen() {
     AUTO_DELETE_OPTIONS.find((o) => o.id === autoDeletePolicy)?.label || 'Off';
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       {/* ================================================================= */}
       {/* 1. HEADER + SEARCH BAR + SUGGESTION CHIPS */}
       {/* ================================================================= */}
@@ -481,7 +486,7 @@ export default function HomeScreen() {
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search tools, sizes, or formats..."
+            placeholder={t("search")}
             placeholderTextColor={theme.textMuted}
             style={[styles.searchInput, { color: theme.text }]}
             returnKeyType="search"
@@ -584,12 +589,21 @@ export default function HomeScreen() {
           </>
         ) : (
           <>
+            <TouchableOpacity accessibilityRole="button" onPress={()=>router.push('/studio/toolbox')}
+              style={{flexDirection:'row',alignItems:'center',gap:12,padding:14,borderRadius:18,backgroundColor:theme.surface,marginBottom:14}}>
+              <Ionicons name="scan-outline" color={theme.primary} size={26}/>
+              <View style={{flex:1}}>
+                <Text style={{fontWeight:'800',fontSize:16,color:theme.text}}>{t('tools')}</Text>
+                <Text style={{color:theme.textSecondary}}>Scan · OCR · Mask ID · Watermark · Batch</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={theme.textSecondary}/>
+            </TouchableOpacity>
             <View style={styles.quickPanel}>
               <View style={styles.quickHeading}>
                 <Ionicons name="resize-outline" size={22} color="#B9F5DD" />
-                <Text style={styles.quickTitle}>Fit a photo to a form</Text>
+                <Text style={styles.quickTitle}>{t("fit")}</Text>
               </View>
-              <Text style={styles.quickHint}>Choose the upload limit, then pick a photo.</Text>
+              <Text style={styles.quickHint}>{t("hint")}</Text>
               <View style={styles.quickRow}>
                 {TARGETS.map(kb => (
                   <TouchableOpacity key={kb} accessibilityRole="button"
@@ -601,7 +615,43 @@ export default function HomeScreen() {
                 ))}
               </View>
             </View>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>PDF tools</Text>
+            {/* ================================================================= */}
+            {/* 2. PROMINENT EXAM PRESETS CARD */}
+            {/* ================================================================= */}
+            <TouchableOpacity
+              activeOpacity={0.92}
+              onPress={() => router.push('/studio/presets')}
+              style={[
+                styles.heroCard,
+                { backgroundColor: isDark ? '#1B1635' : '#17132B' },
+                shadows.elevated,
+              ]}
+            >
+              <View style={styles.heroLeftCol}>
+                <View style={styles.heroMicroPill}>
+                  <Text style={styles.heroMicroPillText}>SSC · IBPS · RRB</Text>
+                </View>
+                <Text style={styles.heroTitle}>{t("presets")}</Text>
+                <Text style={styles.heroSub}>
+                  {t('review')}
+                </Text>
+                <View style={styles.heroCtaBtn}>
+                  <Text style={styles.heroCtaText}>{t('choose')}</Text>
+                  <Ionicons name="arrow-forward" size={14} color="#17132B" />
+                </View>
+              </View>
+
+              <View style={styles.miniExamStack}>
+                {['SSC', 'IBPS', 'RRB'].map((tag) => (
+                  <View key={tag} style={styles.miniExamChip}>
+                    <Ionicons name="checkmark-circle" size={12} color="#5E35E8" />
+                    <Text style={styles.miniExamChipText}>{tag}</Text>
+                  </View>
+                ))}
+              </View>
+            </TouchableOpacity>
+
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t("pdfTools")}</Text>
             <View style={styles.boxGrid}>
               {pdfTools.map(item => (
                 <TouchableOpacity key={item.id} activeOpacity={0.8} accessibilityRole="button"
@@ -619,42 +669,6 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-
-            {/* ================================================================= */}
-            {/* 2. PROMINENT EXAM PRESETS CARD */}
-            {/* ================================================================= */}
-            <TouchableOpacity
-              activeOpacity={0.92}
-              onPress={() => router.push('/studio/presets')}
-              style={[
-                styles.heroCard,
-                { backgroundColor: isDark ? '#1B1635' : '#17132B' },
-                shadows.elevated,
-              ]}
-            >
-              <View style={styles.heroLeftCol}>
-                <View style={styles.heroMicroPill}>
-                  <Text style={styles.heroMicroPillText}>UPSC · SSC · Visa</Text>
-                </View>
-                <Text style={styles.heroTitle}>Exam presets</Text>
-                <Text style={styles.heroSub}>
-                  Start with a preset, then check the current form requirements.
-                </Text>
-                <View style={styles.heroCtaBtn}>
-                  <Text style={styles.heroCtaText}>Choose a preset</Text>
-                  <Ionicons name="arrow-forward" size={14} color="#17132B" />
-                </View>
-              </View>
-
-              <View style={styles.miniExamStack}>
-                {['UPSC', 'SSC', 'Visa'].map((tag) => (
-                  <View key={tag} style={styles.miniExamChip}>
-                    <Ionicons name="checkmark-circle" size={12} color="#5E35E8" />
-                    <Text style={styles.miniExamChipText}>{tag}</Text>
-                  </View>
-                ))}
-              </View>
-            </TouchableOpacity>
 
             {/* ================================================================= */}
             {/* 3. GROUPED BY TASK: PHOTO FOR A FORM (BOXES) */}
@@ -754,9 +768,9 @@ export default function HomeScreen() {
                   </View>
                   <Ionicons name="arrow-forward" size={16} color="#D97706" />
                 </View>
-                <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>Exam presets</Text>
+                <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>{t("presets")}</Text>
                 <Text style={[styles.bentoFeatureSub, { color: theme.textSecondary }]}>
-                  UPSC, SSC & Visa
+                  SSC, JEE & NEET
                 </Text>
               </TouchableOpacity>
             </View>

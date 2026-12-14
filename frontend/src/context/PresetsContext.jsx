@@ -1,9 +1,11 @@
+import { examPresets } from '../config/examPresets';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const PRESETS_STORAGE_KEY = '@formfit_presets';
 
 export const DEFAULT_PRESETS = [
+  ...examPresets,
   {
     id: 'preset_us_passport',
     title: 'US Passport / Visa',
@@ -85,26 +87,10 @@ export const DEFAULT_PRESETS = [
     notes: 'Black ink on white paper, cropped without shadows.',
   },
   {
-    id: 'preset_upsc_ssc_photo',
-    title: 'UPSC / SSC Examination Photo',
-    category: 'exam',
-    description: '3.5×4.5 cm with date stamp space, 20-50 KB file size',
-    unit: 'cm',
-    width: 3.5,
-    height: 4.5,
-    dpi: 300,
-    minSizeKB: 20,
-    maxSizeKB: 50,
-    format: 'jpg',
-    backgroundColor: '#FFFFFF',
-    isCustom: false,
-    notes: 'Exams frequently update guidelines. Check official exam notification.',
-  },
-  {
     id: 'preset_pan_photo',
     title: 'PAN Card Photo (NSDL / UTIITSL)',
     category: 'government',
-    description: '2.5×3.5 cm (213×213 px at 200 DPI), max 50 KB',
+    description: '2.5×3.5 cm (197×276 px at 200 DPI), max 50 KB',
     unit: 'cm',
     width: 2.5,
     height: 3.5,
@@ -160,10 +146,10 @@ export const PresetsProvider = ({ children }) => {
 
   const persistPresets = async (all) => {
     try {
-      setPresets(all);
       await AsyncStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(all));
+      setPresets(all);
     } catch (err) {
-      console.error('Failed to persist presets:', err);
+      throw new Error('Could not save presets on this device.');
     }
   };
 

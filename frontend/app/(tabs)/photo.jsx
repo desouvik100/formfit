@@ -41,7 +41,6 @@ const PURPOSE_PRESETS = [
   { id: 'passport', label: 'Passport', w: 3.5, h: 4.5, unit: UNITS.CM, dpi: 300, maxKB: 50, format: 'jpg' },
   { id: 'us_visa', label: 'US visa', w: 2.0, h: 2.0, unit: UNITS.INCH, dpi: 300, maxKB: null, format: 'jpg' },
   { id: 'square', label: 'Square', w: 5.0, h: 5.0, unit: UNITS.CM, dpi: 300, maxKB: null, format: 'jpg' },
-  { id: 'ssc', label: 'SSC', w: 3.5, h: 4.5, unit: UNITS.CM, dpi: 300, maxKB: 50, format: 'jpg' },
   { id: 'custom', label: 'Custom', custom: true },
 ];
 
@@ -150,7 +149,6 @@ export default function PhotoStudioScreen() {
 
         if (p.id === 'preset_india_passport') setSelectedPurposeId('passport');
         else if (p.id === 'preset_us_passport') setSelectedPurposeId('us_visa');
-        else if (p.id === 'preset_upsc_ssc_photo') setSelectedPurposeId('ssc');
         else setSelectedPurposeId('custom');
 
         setProcessedResult(null);
@@ -429,8 +427,6 @@ export default function PhotoStudioScreen() {
           ? 'us_visa_photo'
           : selectedPurposeId === 'square'
           ? 'square_photo'
-          : selectedPurposeId === 'ssc'
-          ? 'ssc_photo'
           : 'photo_resize';
 
       const saved = await saveExportedFile(
@@ -446,8 +442,6 @@ export default function PhotoStudioScreen() {
           ? 'US visa photo'
           : selectedPurposeId === 'square'
           ? 'Square photo'
-          : selectedPurposeId === 'ssc'
-          ? 'SSC photo'
           : 'Resized photo';
 
       await addRecentFile({

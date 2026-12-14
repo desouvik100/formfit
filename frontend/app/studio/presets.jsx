@@ -1,4 +1,10 @@
-import React, { useState, useRef } from 'react';
+import { certificates } from '../../src/config/examPresets';
+import { pickPdfFiles, inspectPdfDocument } from '../../src/services/pdfEngine';
+import { Linking } from 'react-native';
+import { useLanguage } from '../../src/context/Language';
+import { targetFor, inspectImage, checkOutput } from '../../src/utils/formChecks';
+import { readFileAsUint8Array, deleteLocalFile } from '../../src/utils/fileUtils';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -33,6 +39,11 @@ import ImageFilterBridge from '../../src/components/common/ImageFilterBridge';
 import { shadows } from '../../src/theme';
 
 export default function PresetsScreen() {
+  const { t } = useLanguage();
+  const [newFormat, setNewFormat] = useState('jpg');
+  const running = useRef(false);
+  const saving = useRef(false);
+  const [showOriginal, setShowOriginal] = useState(false);
   const { theme } = useTheme();
   const { presets, addCustomPreset, deletePreset } = usePresets();
   const { addRecentFile } = useStorage();
@@ -45,8 +56,31 @@ export default function PresetsScreen() {
   const [flowProcessing, setFlowProcessing] = useState(false);
   const [flowResult, setFlowResult] = useState(null);
 
+  useEffect(() => () => {
+    if (flowResult?.uri && flowResult.uri !== flowResult.original)
+      deleteLocalFile(flowResult.uri).catch(()=>{});
+  }, [flowResult]);
+  const checks = flowResult && flowPreset ? checkOutput(flowPreset, flowResult) : [];
+  const passed = checks.length > 0 && checks.every(row => row.ok);
+
+  async function checkCertificate(rule) {
+    try {
+      const [pdf]=await pickPdfFiles(false);
+      if (!pdf) return;
+      if (!pdf.sizeBytes) throw new Error('Could not measure this file.');
+      const fits=pdf.sizeBytes>=rule.min*1024 && pdf.sizeBytes<=rule.max*1024;
+      if (fits && !(await inspectPdfDocument(pdf.uri)).pages.length)
+        throw new Error('This file could not be opened as a PDF.');
+      const large=pdf.sizeBytes>rule.max*1024;
+      Alert.alert(fits?'PDF size check passed':large?'PDF too large':'Below minimum',
+        pdf.sizeFormatted+' · '+rule.min+'–'+rule.max+' KB. Check the certificate details and legibility yourself.',
+        [{text:'Close'},...(large?[{text:'Open compressor',onPress:()=>router.push('/studio/pdf-compress')}]:[])]);
+    } catch(e){Alert.alert('Cannot check PDF',e.message);}
+  }
+
   const CATEGORY_TABS = [
     { id: 'all', label: 'All' },
+    { id:'certificate', label:'PDF certificates' },
     { id: 'passport', label: 'Passports & visas' },
     { id: 'exam', label: 'Exams & portals' },
     { id: 'signature', label: 'Signatures' },
@@ -69,28 +103,19 @@ export default function PresetsScreen() {
       return;
     }
 
-    const wNum = parseFloat(newWidth);
-    const hNum = parseFloat(newHeight);
-    if (isNaN(wNum) || wNum <= 0 || isNaN(hNum) || hNum <= 0) {
-      Alert.alert('Invalid size', 'Width and height must be positive numbers.');
+    const preset = {
+      title: newTitle.trim(), description: newDesc.trim() || 'Custom form requirements',
+      category: 'custom', width:Number(newWidth), height:Number(newHeight),
+      unit:newUnit.trim().toLowerCase(), dpi:Number(newDpi),
+      minSizeKB:Number(newMinKB), maxSizeKB:Number(newMaxKB),
+      format:newFormat, backgroundColor:'#FFFFFF',
+    };
+    if (!targetFor(preset) || preset.dpi>300) {
+      Alert.alert('Check your requirements', 'Use px, cm, mm or in, 36–300 DPI, up to 6000 px per side and 12 megapixels. Set a minimum between 0 and the maximum (1–10000 KB).');
       return;
     }
-
     try {
-      await addCustomPreset({
-        title: newTitle.trim(),
-        description: newDesc.trim() || `${newWidth} × ${newHeight} ${newUnit} preset`,
-        category: 'custom',
-        width: wNum,
-        height: hNum,
-        unit: newUnit,
-        dpi: parseInt(newDpi, 10) || 300,
-        minSizeKB: parseInt(newMinKB, 10) || 10,
-        maxSizeKB: parseInt(newMaxKB, 10) || 100,
-        format: 'jpg',
-        backgroundColor: '#FFFFFF',
-      });
-
+      await addCustomPreset(preset);
       setModalVisible(false);
       setNewTitle('');
       setNewDesc('');
@@ -103,7 +128,7 @@ export default function PresetsScreen() {
   const handleDelete = (id, title) => {
     Alert.alert('Delete preset', `Are you sure you want to delete "${title}"?`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deletePreset(id) },
+      { text: 'Delete', style: 'destructive', onPress: () => deletePreset(id).catch(e=>Alert.alert(e.message)) },
     ]);
   };
 
@@ -114,7 +139,10 @@ export default function PresetsScreen() {
   };
 
   const handleRunExamUpload = async (fromCamera = false) => {
-    if (!flowPreset) return;
+    if (!flowPreset || running.current) return;
+    if (!targetFor(flowPreset)) return Alert.alert('Invalid preset', 'Create a new preset with valid limits.');
+    running.current = true;
+    setShowOriginal(false);
     try {
       const picked = fromCamera
         ? await captureImageWithCamera()
@@ -142,7 +170,7 @@ export default function PresetsScreen() {
           unit: flowPreset.unit === 'inch' ? 'inch' : flowPreset.unit || 'cm',
           dpi: flowPreset.dpi || 300,
           format: flowPreset.format || 'jpg',
-          quality: 0.94,
+          quality: 1,
           fitMode: 'fill',
           backgroundColor: flowPreset.backgroundColor || '#FFFFFF',
           verticalFocus: 0.22,
@@ -155,9 +183,11 @@ export default function PresetsScreen() {
             targetKB: flowPreset.maxSizeKB,
             format: flowPreset.format || 'jpg',
             enforceMaxKBOnly: true,
-            preserveDimensions: false,
+            preserveDimensions: true,
+            dimensions: output,
             dpi: flowPreset.dpi || 300,
           });
+          if (compressed.uri !== output.uri && output.uri !== picked.uri) deleteLocalFile(output.uri).catch(()=>{});
           output = {
             ...output,
             uri: compressed.uri,
@@ -169,17 +199,20 @@ export default function PresetsScreen() {
         }
       }
 
-      setFlowResult(output);
+      const actual = inspectImage(await readFileAsUint8Array(output.uri, '.' + flowPreset.format));
+      setFlowResult({...output, ...actual, original:picked.uri});
       setFlowStep(3);
     } catch (err) {
       Alert.alert('Processing error', err.message || 'Could not format photo for preset.');
     } finally {
+      running.current = false;
       setFlowProcessing(false);
     }
   };
 
   const handleSaveFlowResult = async (doShare = false) => {
-    if (!flowResult || !flowPreset) return;
+    if (!flowResult || !flowPreset || saving.current || !passed) return;
+    saving.current = true;
     try {
       const ext = flowResult.format || flowPreset.format || 'jpg';
       const prefix = flowPreset.category === 'signature' ? 'signature_exam' : 'exam_photo';
@@ -209,21 +242,23 @@ export default function PresetsScreen() {
       }
     } catch (err) {
       Alert.alert('Save failed', err.message);
-    }
+    } finally { saving.current=false; }
   };
 
+  const [query,setQuery]=useState('');
   const filteredPresets = presets.filter((p) => {
+    if (!p.title.toLowerCase().includes(query.trim().toLowerCase())) return false;
     if (activeCategory === 'all') return true;
     if (activeCategory === 'custom') return p.isCustom;
-    if (activeCategory === 'exam') return p.category === 'exam' || p.category === 'government';
+    if (activeCategory === 'exam') return p.source || p.category === 'exam' || p.category === 'government';
     return p.category === activeCategory;
   });
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
-        title="Exam presets"
-        subtitle="1. Choose exam  ·  2. Upload  ·  3. Done"
+        title={t("presets")}
+        subtitle={t("local")}
         showBack
         rightAction={
           flowStep === 1 ? (
@@ -237,13 +272,14 @@ export default function PresetsScreen() {
           ) : (
             <TouchableOpacity
               onPress={() => {
+                if (running.current) return;
                 setFlowStep(1);
                 setFlowPreset(null);
                 setFlowResult(null);
               }}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={[styles.changeStepLink, { color: theme.primary }]}>Change</Text>
+              <Text style={[styles.changeStepLink, { color: theme.primary }]}>{t('change')}</Text>
             </TouchableOpacity>
           )
         }
@@ -252,9 +288,9 @@ export default function PresetsScreen() {
       {/* Stepper indicator */}
       <View style={[styles.stepperRow, { backgroundColor: theme.surfaceSubtle }]}>
         {[
-          { num: 1, label: 'Choose exam' },
-          { num: 2, label: 'Upload photo' },
-          { num: 3, label: 'Done' },
+          { num: 1, label: t('choose') },
+          { num: 2, label: t('select') },
+          { num: 3, label: t('check') },
         ].map((step) => {
           const active = flowStep === step.num;
           const completed = flowStep > step.num;
@@ -288,6 +324,8 @@ export default function PresetsScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {flowStep === 1 && (
           <>
+            <TextInput placeholder="SSC, WBPSC, NEET, IBPS…" value={query} onChangeText={setQuery}
+              placeholderTextColor={theme.textMuted} style={{color:theme.text,backgroundColor:theme.surface,padding:14,borderRadius:14,marginBottom:12}} />
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -321,6 +359,15 @@ export default function PresetsScreen() {
             </ScrollView>
 
             <View style={styles.presetsList}>
+              {['all','certificate'].includes(activeCategory) && certificates.filter(r=>r.title.toLowerCase().includes(query.trim().toLowerCase())).map(rule=>
+                <Card key={rule.title} style={styles.presetCard}>
+                  <Text style={[styles.presetTitle,{color:theme.text}]}>{rule.title}</Text>
+                  <Text style={{color:theme.textSecondary,marginVertical:8}}>PDF · {rule.min}–{rule.max} KB</Text>
+                  <TouchableOpacity style={{paddingVertical:10}} onPress={()=>Linking.openURL(rule.source).catch(()=>Alert.alert('Cannot open notice'))}>
+                    <Text style={{color:theme.primary}}>{t('source')} ↗</Text>
+                  </TouchableOpacity>
+                  <Button title="Check PDF size" variant="secondary" onPress={()=>checkCertificate(rule)}/>
+                </Card>)}
               {filteredPresets.map((preset) => (
                 <Card key={preset.id} style={styles.presetCard}>
                   <View style={styles.presetTopRow}>
@@ -330,7 +377,7 @@ export default function PresetsScreen() {
                         <Badge
                           variant={preset.isCustom ? 'primary' : 'default'}
                           size="sm"
-                          label={preset.isCustom ? 'Custom' : 'Standard'}
+                          label={preset.isCustom ? 'Custom' : preset.source ? 'Notice' : 'Example'}
                         />
                       </View>
                       <Text style={[styles.presetDesc, { color: theme.textSecondary }]}>
@@ -360,14 +407,18 @@ export default function PresetsScreen() {
                     {preset.maxSizeKB && (
                       <View style={[styles.specPill, { backgroundColor: theme.surfaceSubtle }]}>
                         <Text style={[styles.specText, { color: theme.text }]}>
-                          Max {preset.maxSizeKB} KB
+                          {preset.minSizeKB}–{preset.maxSizeKB} KB
                         </Text>
                       </View>
                     )}
                   </View>
 
+                  {preset.source && <TouchableOpacity style={{paddingVertical:10}} onPress={() =>
+                    Linking.openURL(preset.source).catch(()=>Alert.alert('Cannot open notice'))}>
+                    <Text style={{color:theme.primary,fontWeight:'700'}}>{t('source')} ↗</Text>
+                  </TouchableOpacity>}
                   <Button
-                    title="Select & upload photo"
+                    title={t("continue")}
                     variant="secondary"
                     size="sm"
                     icon={<Ionicons name="arrow-forward" size={16} color={theme.text} />}
@@ -384,20 +435,20 @@ export default function PresetsScreen() {
           <View style={[styles.flowCard, { backgroundColor: theme.surface }, shadows.card]}>
             <View style={[styles.flowBadge, { backgroundColor: theme.badgeBg }]}>
               <Text style={[styles.flowBadgeText, { color: theme.primary }]}>
-                {flowPreset.width} × {flowPreset.height} {flowPreset.unit} · {flowPreset.dpi} DPI · Max{' '}
+                {flowPreset.width} × {flowPreset.height} {flowPreset.unit} · {flowPreset.dpi} DPI · {flowPreset.minSizeKB}–
                 {flowPreset.maxSizeKB || 100} KB
               </Text>
             </View>
             <Text style={[styles.flowTitle, { color: theme.text }]}>{flowPreset.title}</Text>
             <Text style={[styles.flowSub, { color: theme.textSecondary }]}>
-              Upload your photo and FormFit will crop, resize, embed DPI, and compress it automatically.
+              {flowPreset.description} {t('review')}
             </Text>
 
             {flowProcessing ? (
               <View style={styles.flowLoadingBox}>
                 <ActivityIndicator size="large" color={theme.primary} />
                 <Text style={[styles.flowLoadingText, { color: theme.textSecondary }]}>
-                  Preparing portal photo on your device...
+                  {t('local')}…
                 </Text>
               </View>
             ) : (
@@ -408,7 +459,7 @@ export default function PresetsScreen() {
                   style={[styles.flowPrimaryBtn, { backgroundColor: theme.primary }]}
                 >
                   <Ionicons name="images-outline" size={18} color="#FFFFFF" />
-                  <Text style={styles.flowPrimaryBtnText}>Choose gallery</Text>
+                  <Text style={styles.flowPrimaryBtnText}>{t('gallery')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -442,19 +493,35 @@ export default function PresetsScreen() {
           <View style={[styles.flowCard, { backgroundColor: theme.surface }, shadows.card]}>
             <View style={[styles.donePreviewFrame, { backgroundColor: theme.surfaceSubtle }]}>
               <Image
-                source={{ uri: flowResult.uri }}
+                source={{ uri: showOriginal ? flowResult.original : flowResult.uri }}
                 style={styles.donePreviewImg}
                 resizeMode="contain"
               />
             </View>
 
             <Text style={[styles.flowTitle, { color: theme.text, marginTop: 14 }]}>
-              Ready for upload
+              {passed ? t('good') : t('bad')}
             </Text>
             <Text style={[styles.flowSub, { color: theme.textSecondary }]}>
               {flowPreset.title} · {flowResult.width} × {flowResult.height} px · {flowResult.sizeFormatted}
             </Text>
 
+            <TouchableOpacity onPress={()=>setShowOriginal(!showOriginal)} style={{padding:12}}>
+              <Text style={{color:theme.primary,textAlign:'center'}}>{showOriginal ? 'Show result' : 'Compare original'}</Text>
+            </TouchableOpacity>
+            {checks.map(row => <View key={row.key} style={{flexDirection:'row',paddingVertical:9,gap:8}}>
+              <Ionicons name={row.ok ? 'checkmark-circle' : 'alert-circle'} color={row.ok ? theme.success : theme.danger} size={20}/>
+              <Text style={{flex:1,color:theme.text}}>{t(row.key)}</Text>
+              <Text style={{color:theme.text,fontWeight:'700'}}>{row.value}</Text>
+            </View>)}
+            <Text style={{color:theme.textSecondary,marginVertical:10}}>
+              {flowPreset.minSizeKB}–{flowPreset.maxSizeKB} KB · {flowPreset.width} × {flowPreset.height} {flowPreset.unit} · {flowPreset.dpi} DPI · {(flowPreset.format||'jpg').toUpperCase()}
+            </Text>
+            <Text style={{color:theme.textSecondary}}>{t('review')}</Text>
+            {!passed && <Text style={{color:theme.danger,marginTop:8}}>
+              {flowResult.sizeBytes < flowPreset.minSizeKB*1024 ? 'Below minimum. Try a more detailed scan or use larger dimensions if permitted.' : 'Try a different source or edit the limits in a custom preset.'}
+            </Text>}
+            {passed && (
             <View style={styles.flowActionRow}>
               <TouchableOpacity
                 onPress={() => handleSaveFlowResult(false)}
@@ -462,7 +529,7 @@ export default function PresetsScreen() {
                 style={[styles.flowPrimaryBtn, { backgroundColor: theme.primary }]}
               >
                 <Ionicons name="download-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.flowPrimaryBtnText}>Save to Docs</Text>
+                <Text style={styles.flowPrimaryBtnText}>{t('save')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -471,9 +538,9 @@ export default function PresetsScreen() {
                 style={[styles.flowSecondaryBtn, { backgroundColor: theme.surfaceSubtle }]}
               >
                 <Ionicons name="share-social-outline" size={18} color={theme.text} />
-                <Text style={[styles.flowSecondaryBtnText, { color: theme.text }]}>Share</Text>
+                <Text style={[styles.flowSecondaryBtnText, { color: theme.text }]}>{t('share')}</Text>
               </TouchableOpacity>
-            </View>
+            </View>)}
 
             <TouchableOpacity
               onPress={() => {
@@ -483,7 +550,7 @@ export default function PresetsScreen() {
               style={styles.advancedTuneLink}
             >
               <Text style={[styles.advancedTuneText, { color: theme.textSecondary }]}>
-                Upload a different photo
+                {t('retry')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -588,6 +655,9 @@ export default function PresetsScreen() {
                 </View>
               </View>
 
+              <View style={{flexDirection:'row',gap:12,marginVertical:10}}>
+                {['jpg','png'].map(fmt=><Button key={fmt} title={fmt.toUpperCase()} variant={newFormat===fmt?'primary':'secondary'} onPress={()=>setNewFormat(fmt)}/>)}
+              </View>
               <Button
                 title="Save preset"
                 variant="primary"

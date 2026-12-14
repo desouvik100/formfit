@@ -1,3 +1,4 @@
+import { conversions } from './conversionQueue.mjs';
 /**
  * Document Conversion Service
  * Main orchestrator for async document conversion jobs
@@ -21,8 +22,16 @@ const useDatabase = config.database.isConfigured;
  */
 export async function createConversionJob(file, conversionType, maxSizeBytes) {
   const jobId = uuidv4();
+  let start;
+  let reserved = false;
   
   try {
+    const ready = new Promise(resolve => { start = resolve; });
+    conversions.enqueue(async () => {
+      const options = await ready;
+      if (options) await processConversionJob(jobId, options);
+    }).catch(error => logger.error('Background conversion failed', error));
+    reserved = true;
     // Determine expected file type and output extension
     const { expectedType, outputExtension } = getConversionConfig(conversionType);
 
@@ -68,10 +77,7 @@ export async function createConversionJob(file, conversionType, maxSizeBytes) {
     // Store maxSizeBytes on metadata and start async conversion
     const isPremiumLimit = maxSizeBytes > 30 * 1024 * 1024;
 
-    // Start async conversion (don't await)
-    processConversionJob(jobId, { maxSizeBytes, maxPages: isPremiumLimit ? 150 : 50 }).catch(error => {
-      logger.error(`Background conversion failed for job ${jobId}:`, error);
-    });
+    start({ maxSizeBytes, maxPages: isPremiumLimit ? 150 : 50 });
 
     return {
       jobId: job.jobId,
@@ -84,6 +90,7 @@ export async function createConversionJob(file, conversionType, maxSizeBytes) {
     };
 
   } catch (error) {
+    if (reserved) start(null);
     logger.error(`Failed to create conversion job:`, error);
     
     // Clean up uploaded file if job creation fails

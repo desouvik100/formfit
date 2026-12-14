@@ -1,3 +1,6 @@
+import * as FS from 'expo-file-system/legacy';
+import { FORMFIT_DIR } from '../utils/fileUtils';
+import { trackConversion } from '../services/analyticsService';
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatFileSize } from '../utils/unitConverter';
@@ -218,12 +221,30 @@ export const StorageProvider = ({ children }) => {
         return merged;
       });
 
+      trackConversion(newEntry.tool);
       return newEntry;
     } catch (err) {
       console.error('Failed to save recent file record:', err);
       return null;
     }
   };
+
+  async function renameExport(item, input) {
+    const base=input.trim();
+    if (!/^[\p{L}\p{M}\p{N} _()-]{1,72}$/u.test(base)) throw new Error('Use a short name with letters, numbers, spaces, dashes or brackets.');
+    if (!item.uri.startsWith(FORMFIT_DIR) || item.uri.slice(FORMFIT_DIR.length).includes('/'))
+      throw new Error('Only FormFit exports can be renamed.');
+    const ext = item.fileName.match(/\.[a-z0-9]+$/i)?.[0];
+    if (!ext) throw new Error('Unknown file type.');
+    const fileName=base+ext, uri=FORMFIT_DIR+fileName;
+    if (uri===item.uri) return;
+    if ((await FS.getInfoAsync(uri)).exists) throw new Error('This name is already in use.');
+    await FS.moveAsync({from:item.uri,to:uri});
+    const updated=recentFiles.map(f=>f.uri===item.uri?{...f,uri,fileName,displayName:base}:f);
+    try { await AsyncStorage.setItem(STORAGE_KEY,JSON.stringify(updated)); }
+    catch(error) { await FS.moveAsync({from:uri,to:item.uri}); throw error; }
+    setRecentFiles(updated);
+  }
 
   const removeRecentFile = async (id) => {
     try {
@@ -270,6 +291,7 @@ export const StorageProvider = ({ children }) => {
         refreshRecentFiles: loadRecentFiles,
         addRecentFile,
         removeRecentFile,
+        renameExport,
         clearAllRecentFiles,
         storageStats,
       }}

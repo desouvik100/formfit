@@ -1,3 +1,4 @@
+import { trackAdEvent } from './analyticsService';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -107,6 +108,7 @@ export async function showRewardedAd() {
         off.push(ad.addAdEventListener(sdk.RewardedAdEventType.EARNED_REWARD, () => {
           if (earned) return;
           earned = true;
+          trackAdEvent('video_completed','rewarded');
           sessionDpi = true;
           updatePass(Date.now() + 3600000);
           AsyncStorage.setItem(passKey, String(passUntil)).catch(() => {});

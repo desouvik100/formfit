@@ -1,3 +1,9 @@
+import { conversions } from '../services/conversionQueue.mjs';
+function available(req,res,next) {
+  if (conversions.full) return res.status(503).json({success:false,message:'Converter busy. Please retry shortly.'});
+  next();
+}
+import { metricsAccess } from '../middleware/metricsAccess.js';
 /**
  * Document Conversion Routes
  */
@@ -28,6 +34,7 @@ const router = express.Router();
 router.post(
   '/documents/pdf-to-docx',
   resolvePremiumEntitlement,
+  available,
   conversionRateLimiter,
   uploadDocument,
   convertPdfToDocx
@@ -40,6 +47,7 @@ router.post(
 router.post(
   '/documents/docx-to-pdf',
   resolvePremiumEntitlement,
+  available,
   conversionRateLimiter,
   uploadDocument,
   convertDocxToPdf
@@ -80,6 +88,7 @@ router.get(
  */
 router.get(
   '/documents/stats',
+  metricsAccess,
   getStats
 );
 

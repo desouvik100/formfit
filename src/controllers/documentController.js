@@ -38,6 +38,7 @@ export async function convertPdfToDocx(req, res) {
 
   } catch (error) {
     logger.error('PDF to DOCX conversion request failed:', error);
+    if (error.code === 'QUEUE_FULL') return formatError(res, 503, error.message, error.code);
     return formatError(res, 500, error.message, error.code || 'CONVERSION_ERROR');
   }
 }
@@ -64,6 +65,7 @@ export async function convertDocxToPdf(req, res) {
 
   } catch (error) {
     logger.error('DOCX to PDF conversion request failed:', error);
+    if (error.code === 'QUEUE_FULL') return formatError(res, 503, error.message, error.code);
     return formatError(res, 500, error.message, error.code || 'CONVERSION_ERROR');
   }
 }

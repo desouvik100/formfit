@@ -11,8 +11,18 @@ import { BACKEND_URL } from '../../src/config/api';
 export default function PremiumScreen() {
   const { theme } = useTheme();
   const router = useRouter();
-  const { isPremium, isLoading, hasNativeBilling, restorePurchases } = usePremium();
+  const { isPremium, isLoading, hasNativeBilling, restorePurchases, purchasePlan, catalog } = usePremium();
   const [busy, setBusy] = useState(false);
+  const plans = hasNativeBilling && BACKEND_URL.startsWith('https://') &&
+    process.env.EXPO_PUBLIC_PLAY_CHECKOUT==='true' ?
+    catalog.filter(p=>p.fromStore && (p.type==='inapp'||p.offerToken)) : [];
+  async function buy(plan) {
+    if(busy)return;
+    setBusy(true);
+    try { await purchasePlan(plan); Alert.alert('Pro is active'); }
+    catch(e){Alert.alert('Purchase incomplete',e.message);}
+    finally{setBusy(false);}
+  }
   async function restore() {
     setBusy(true);
     try {
@@ -41,7 +51,13 @@ export default function PremiumScreen() {
             <Text style={{ flex: 1, color: theme.text, fontSize: 16 }}>{label}</Text>
           </View>
         ))}
-        {!isLoading && !isPremium && (
+        {!isLoading && !isPremium && plans.map(plan=>
+          <TouchableOpacity key={plan.productId} disabled={busy} onPress={()=>buy(plan)} style={styles.button}>
+            <Text style={styles.label}>{plan.title} · {plan.localizedPrice} / {plan.periodLabel}</Text>
+          </TouchableOpacity>)}
+        {!isPremium && plans.some(p=>p.type==='subs') &&
+          <Text style={{color:theme.textSecondary}}>Subscriptions renew automatically until cancelled in Google Play. Check the final price and renewal terms before confirming.</Text>}
+        {!isLoading && !isPremium && !plans.length && (
           <Text style={{ color: theme.textSecondary, lineHeight: 22 }}>New Pro purchases are unavailable in this build. You can keep using the free tools.</Text>
         )}
         <TouchableOpacity accessibilityRole="button" onPress={() => router.back()} style={styles.button}>

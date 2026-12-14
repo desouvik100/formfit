@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -37,6 +37,9 @@ export default function ImageCompressorScreen() {
 
   const { kb } = useLocalSearchParams();
   const requestedKB = COMPRESSION_PRESETS.find(p => String(p.targetKB) === kb)?.targetKB;
+  const operation = useRef(null);
+  const saving = useRef(false);
+  useEffect(()=>()=>{ if (operation.current) operation.current.cancelled = true; },[]);
   const [sourceImage, setSourceImage] = useState(null);
   const [selectedTargetKB, setSelectedTargetKB] = useState(requestedKB || 50);
   const [customKBInput, setCustomKBInput] = useState(String(requestedKB || 50));
@@ -103,6 +106,9 @@ export default function ImageCompressorScreen() {
       return;
     }
 
+    if(operation.current) return;
+    const task = {cancelled:false};
+    operation.current = task;
     try {
       setIsCompressing(true);
       setCompressionResult(null);
@@ -111,6 +117,7 @@ export default function ImageCompressorScreen() {
       const result = await compressImageToTarget({
         sourceUri: sourceImage.uri,
         dimensions: sourceImage,
+        shouldCancel:()=>task.cancelled,
         targetKB: selectedTargetKB,
         format,
         enforceMaxKBOnly: enforceStrictMax,
@@ -118,6 +125,7 @@ export default function ImageCompressorScreen() {
         onProgress: (current, total) => setCompressionProgress({ current, total }),
       });
 
+      if(task.cancelled) return;
       setCompressionResult(result);
       setPreviewMode('compressed');
 
@@ -128,21 +136,23 @@ export default function ImageCompressorScreen() {
         );
       }
     } catch (err) {
-      Alert.alert('Compression Failed', err.message || 'Unable to compress image.');
+      if (!task.cancelled) Alert.alert('Compression Failed', err.message || 'Unable to compress image.');
     } finally {
+      operation.current=null;
       setIsCompressing(false);
       setCompressionProgress(null);
     }
   };
 
   const handleSaveAndShare = async (doShare = false) => {
-    if (!compressionResult) return;
+    if (!compressionResult || saving.current) return;
     if (enforceStrictMax && compressionResult.sizeBytes > selectedTargetKB * 1024) {
       Alert.alert('Over the upload limit', 'Try JPG or increase the limit before saving.');
       return;
     }
 
     try {
+      saving.current=true;
       const saved = await saveExportedFile(compressionResult.uri, 'compressed_image', format);
 
       await addRecentFile({
@@ -186,7 +196,7 @@ export default function ImageCompressorScreen() {
 
     } catch (err) {
       Alert.alert('Save Error', err.message);
-    }
+    } finally {saving.current=false;}
   };
 
   const savedDeltaBytes = compressionResult
@@ -216,6 +226,12 @@ export default function ImageCompressorScreen() {
         }
       />
 
+      {isCompressing && <TouchableOpacity style={{padding:16}} accessibilityRole="button"
+          onPress={()=>{if(operation.current)operation.current.cancelled=true;}}>
+        <Text style={{textAlign:'center',color:theme.primary,fontWeight:'700'}}>
+          Cancel compression · {Math.floor(100*(compressionProgress?.current || 0)/(compressionProgress?.total || 1))}%
+        </Text>
+      </TouchableOpacity>}
       <ScrollView pointerEvents={isCompressing ? "none" : "auto"} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {!sourceImage ? (
           <View style={[styles.emptyCard, { backgroundColor: theme.surface }]}>
