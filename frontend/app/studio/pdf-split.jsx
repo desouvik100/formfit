@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import { pageOrder } from '../../src/utils/formChecks';
 import React, { useEffect, useState } from 'react';
 import {
@@ -29,7 +30,7 @@ export default function PdfSplitScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { theme } = useTheme();
-  const { addRecentFile } = useStorage();
+  const { addRecentFile, autoDownload } = useStorage();
 
   const [selectedFile, setSelectedFile] = useState(null);
   const [totalPages, setTotalPages] = useState(0);
@@ -139,7 +140,8 @@ export default function PdfSplitScreen() {
     try {
       const saved = await saveExportedFile(splitResult.uri, 'formfit_split', 'pdf');
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         uri: saved.uri,
         tool: 'pdf',
@@ -151,21 +153,7 @@ export default function PdfSplitScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'application/pdf', 'Share Extracted PDF Pages');
       } else {
-        Alert.alert(
-          'Pages Saved',
-          `Successfully extracted ${splitResult.pageCount} pages (${saved.sizeFormatted}). Available in My Files.`,
-          [
-            {
-              text: 'Save to Downloads / Share',
-              onPress: () => shareFile(saved.uri, 'application/pdf', 'Save or Share Extracted Pages'),
-            },
-            {
-              text: 'View in My Files',
-              onPress: () => router.push('/(tabs)/files'),
-            },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
 
 
@@ -318,7 +306,7 @@ export default function PdfSplitScreen() {
 
                 <View style={styles.resultActions}>
                   <Button
-                    title="Save to Device"
+                    title={autoDownload ? 'Download' : 'Save in FormFit'}
                     variant="secondary"
                     icon={<Ionicons name="download-outline" size={18} color={theme.text} />}
                     onPress={() => handleSaveAndShare(false)}

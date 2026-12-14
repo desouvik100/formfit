@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import { BACKEND_URL } from '../../src/config/api';
 import React, { useState } from 'react';
 import {
@@ -23,7 +24,7 @@ import { shadows, radius } from '../../src/theme';
 
 export default function PdfStudioScreen() {
   const { theme, isDark } = useTheme();
-  const { addRecentFile } = useStorage();
+  const { addRecentFile, autoDownload } = useStorage();
   const router = useRouter();
 
   const [selectedImages, setSelectedImages] = useState([]);
@@ -105,7 +106,8 @@ export default function PdfStudioScreen() {
     try {
       const saved = await saveExportedFile(generatedPdf.uri, 'formfit_doc', 'pdf');
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         uri: saved.uri,
         tool: 'pdf',
@@ -117,21 +119,7 @@ export default function PdfStudioScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'application/pdf', 'Share PDF Document');
       } else {
-        Alert.alert(
-          'PDF Saved',
-          `Successfully saved ${saved.fileName} (${saved.sizeFormatted}). Available in My Files.`,
-          [
-            {
-              text: 'Save to Downloads / Share',
-              onPress: () => shareFile(saved.uri, 'application/pdf', 'Save or Share PDF'),
-            },
-            {
-              text: 'View in My Files',
-              onPress: () => router.push('/(tabs)/files'),
-            },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
 
     } catch (err) {
@@ -466,7 +454,7 @@ export default function PdfStudioScreen() {
                     style={[styles.saveBtn, { backgroundColor: theme.primary }]}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>Save to Storage</Text>
+                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

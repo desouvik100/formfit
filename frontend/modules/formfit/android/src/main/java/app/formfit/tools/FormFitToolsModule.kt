@@ -1,6 +1,10 @@
 package app.formfit.tools
 
 import android.app.Activity
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -49,6 +53,49 @@ class FormFitToolsModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("FormFitTools")
+
+    AsyncFunction("publishDownload") { source: String, name: String ->
+      require(Build.VERSION.SDK_INT >= 29)
+      val uri = Uri.parse(source)
+      require(uri.scheme == "file")
+      val file = File(requireNotNull(uri.path)).canonicalFile
+      val exports = File(appContext.persistentFilesDirectory, "formfit_exports").canonicalFile
+      require(file.parentFile == exports && file.isFile && file.length() > 0)
+      require(name == File(name).name && !name.contains('\\') && !name.startsWith("."))
+      val mime = when (name.substringAfterLast('.').lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "png" -> "image/png"
+        "pdf" -> "application/pdf"
+        "zip" -> "application/zip"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        else -> error("Unsupported export type")
+      }
+      val resolver = context.contentResolver
+      val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/FormFit/")
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+      }
+      val target = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+      try {
+        val size = file.length()
+        val bytes = file.inputStream().use { input ->
+          requireNotNull(resolver.openOutputStream(target, "w")).use { output ->
+            input.copyTo(output, 65536)
+          }
+        }
+        check(bytes == size && bytes > 0)
+        values.clear()
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+        check(resolver.update(target, values, null, null) == 1)
+        target.toString()
+      } catch (e: Exception) {
+        runCatching { resolver.delete(target, null, null) }
+        throw e
+      }
+    }
 
     AsyncFunction("scan") { promise: Promise ->
       val activity = requireNotNull(appContext.currentActivity)

@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import React, { useState } from 'react';
 import {
   View,
@@ -26,7 +27,7 @@ import Badge from '../../src/components/common/Badge';
 export default function PdfMergeScreen() {
   const router = useRouter();
   const { theme } = useTheme();
-  const { addRecentFile } = useStorage();
+  const { addRecentFile, autoDownload } = useStorage();
 
   const [pdfFiles, setPdfFiles] = useState([]);
   const [isMerging, setIsMerging] = useState(false);
@@ -95,7 +96,8 @@ export default function PdfMergeScreen() {
     try {
       const saved = await saveExportedFile(mergedResult.uri, 'formfit_merged', 'pdf');
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         uri: saved.uri,
         tool: 'pdf',
@@ -107,21 +109,7 @@ export default function PdfMergeScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'application/pdf', 'Share Merged PDF');
       } else {
-        Alert.alert(
-          'Merged PDF Saved',
-          `Saved ${saved.fileName} (${saved.sizeFormatted}). Available in My Files.`,
-          [
-            {
-              text: 'Save to Downloads / Share',
-              onPress: () => shareFile(saved.uri, 'application/pdf', 'Save or Share Merged PDF'),
-            },
-            {
-              text: 'View in My Files',
-              onPress: () => router.push('/(tabs)/files'),
-            },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
 
 
@@ -265,7 +253,7 @@ export default function PdfMergeScreen() {
 
                 <View style={styles.resultButtons}>
                   <Button
-                    title="Save to Device"
+                    title={autoDownload ? 'Download' : 'Save in FormFit'}
                     variant="secondary"
                     icon={<Ionicons name="download-outline" size={18} color={theme.text} />}
                     onPress={() => handleSaveAndShare(false)}

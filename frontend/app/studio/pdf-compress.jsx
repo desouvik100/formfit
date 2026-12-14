@@ -1,3 +1,4 @@
+import { locationLabel } from '../../src/services/downloads';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -209,7 +210,7 @@ export default function PdfCompressScreen() {
       const info = await FileSystem.getInfoAsync(destUri).catch(() => null);
       const finalBytes = info?.size || outBytes.length;
 
-      await addRecentFile({
+      const entry = await addRecentFile({
         fileName,
         displayName: 'Compressed PDF',
         uri: destUri,
@@ -221,6 +222,7 @@ export default function PdfCompressScreen() {
 
 
       setResult({
+        ...entry,
         uri: destUri,
         fileName,
         sizeBytes: finalBytes,
@@ -470,7 +472,7 @@ export default function PdfCompressScreen() {
               <Card style={{ borderColor: theme.success, borderWidth: 1 }}>
                 <Text style={[styles.resultTitle, { color: theme.text }]}>Compression complete</Text>
                 <Text style={[styles.resultSub, { color: theme.textSecondary }]}>
-                  {selectedPdf.sizeFormatted} → {result.sizeFormatted}
+                  {locationLabel(result)}{'\n'}{selectedPdf.sizeFormatted} → {result.sizeFormatted}
                   {result.savedPct > 0 ? ` (${result.savedPct}% smaller)` : ' (optimized)'}
                 </Text>
 

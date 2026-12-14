@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   Modal,
   RefreshControl,
+  Switch,
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage, getReadableExportTitle } from '../../src/context/StorageContext';
 import { shareFile, viewPdfDocument } from '../../src/utils/fileUtils';
-import { formatFileSize } from '../../src/utils/unitConverter';
+import { openDownloads, supportsDownloads, showSaved } from '../../src/services/downloads';
 import Header from '../../src/components/common/Header';
 import { shadows, radius } from '../../src/theme';
 
@@ -44,7 +45,7 @@ export default function MyFilesScreen() {
     recentFiles,
     removeRecentFile,
     renameExport,
-    storageStats,
+    storageStats, autoDownload, changeDownloads, downloadFile,
     refreshRecentFiles,
   } = useStorage();
 
@@ -75,34 +76,6 @@ export default function MyFilesScreen() {
     await refreshRecentFiles();
     setRefreshing(false);
   };
-
-  const storageBreakdown = useMemo(() => {
-    let photosBytes = 0;
-    let signaturesBytes = 0;
-    let compressorBytes = 0;
-    let pdfBytes = 0;
-
-    for (const f of recentFiles) {
-      const bytes = f.sizeBytes || 0;
-      if (f.tool === 'passport' || f.tool === 'photo') {
-        photosBytes += bytes;
-      } else if (f.tool === 'signature') {
-        signaturesBytes += bytes;
-      } else if (f.tool === 'compressor') {
-        compressorBytes += bytes;
-      } else if (f.tool === 'pdf') {
-        pdfBytes += bytes;
-      }
-    }
-
-    const total = storageStats.totalBytes || 1;
-    return {
-      photos: { bytes: photosBytes, formatted: formatFileSize(photosBytes), pct: Math.max(0, (photosBytes / total) * 100) },
-      pdf: { bytes: pdfBytes, formatted: formatFileSize(pdfBytes), pct: Math.max(0, (pdfBytes / total) * 100) },
-      signatures: { bytes: signaturesBytes, formatted: formatFileSize(signaturesBytes), pct: Math.max(0, (signaturesBytes / total) * 100) },
-      compressor: { bytes: compressorBytes, formatted: formatFileSize(compressorBytes), pct: Math.max(0, (compressorBytes / total) * 100) },
-    };
-  }, [recentFiles, storageStats.totalBytes]);
 
   const processedList = useMemo(() => {
     let result = recentFiles.filter((item) => {
@@ -162,16 +135,14 @@ export default function MyFilesScreen() {
     if (selectedIds.size === 0) return;
     Alert.alert(
       'Delete Selected Files',
-      `Permanently delete ${selectedIds.size} selected documents?`,
+      `Remove from FormFit only · ${selectedIds.size} selected documents?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            for (const id of selectedIds) {
-              await removeRecentFile(id);
-            }
+            await removeRecentFile(Array.from(selectedIds));
             setSelectedIds(new Set());
             setIsMultiSelect(false);
           },
@@ -213,7 +184,7 @@ export default function MyFilesScreen() {
   const handleDelete = (id, fileName) => {
     Alert.alert(
       'Delete Document',
-      `Delete "${fileName}" from FormFit?`,
+      `Delete "${fileName}" from FormFit? Downloads will stay on your phone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -247,8 +218,8 @@ export default function MyFilesScreen() {
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       {/* Editorial Header */}
       <Header
-        title="Documents"
-        subtitle="Your saved exports"
+        title="My files"
+        subtitle={storageStats.totalFiles + " exports  ·  " + storageStats.totalFormatted + " in FormFit"}
         showBack
         rightAction={
           recentFiles.length > 0 ? (
@@ -292,7 +263,7 @@ export default function MyFilesScreen() {
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search documents by name..."
+            placeholder="Search your files"
             placeholderTextColor={theme.textMuted}
             style={[styles.searchInput, { color: theme.text }]}
             returnKeyType="search"
@@ -310,57 +281,33 @@ export default function MyFilesScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />}
       >
-        {/* Storage Health & Vault Card */}
-        <View style={[styles.storageCard, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
-          <View style={styles.storageHeaderRow}>
-            <View>
-              <Text style={[styles.storageCardLabel, { color: theme.textMuted }]}>LOCAL STORAGE OCCUPIED</Text>
-              <Text style={[styles.storageBigNumber, { color: theme.text }]}>
-                {storageStats.totalFormatted || '0 B'}{' '}
-                <Text style={[styles.storageSubText, { color: theme.textSecondary }]}>in FormFit vault</Text>
-              </Text>
+        {supportsDownloads && (
+          <View style={[styles.storageCard, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
+            <View style={styles.destinationRow}>
+              <View style={[styles.folderIcon, { backgroundColor: theme.badgeBg }]}>
+                <Ionicons name={autoDownload ? 'folder-open' : 'lock-closed'} size={21} color={theme.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.destinationTitle, { color: theme.text }]}>Auto-download</Text>
+                <Text style={[styles.destinationPath, { color: theme.primary }]}>
+                  {autoDownload ? 'Downloads / FormFit' : 'FormFit only'}
+                </Text>
+              </View>
+              <Switch accessibilityLabel="Save new exports to Downloads" value={autoDownload}
+                trackColor={{ true: theme.primary, false: theme.border }}
+                onValueChange={value => changeDownloads(value).catch(() => Alert.alert('Could not update preference'))} />
             </View>
-            <View style={[styles.storageShieldBadge, { backgroundColor: theme.surfaceSubtle }]}>
-              <Ionicons name="shield-checkmark" size={12} color={theme.success} />
-              <Text style={[styles.storageShieldText, { color: theme.textSecondary }]}>Private</Text>
-            </View>
+            <Text style={[styles.destinationNote, { color: theme.textSecondary }]}>
+              {autoDownload ? 'New exports also appear in your phone’s files. Deleting or renaming here leaves downloads unchanged.'
+                : 'Keep new exports inside the app. Use the menu beside a file to download a copy.'}
+            </Text>
+            <TouchableOpacity style={[styles.openFolder, { backgroundColor: theme.primary }]}
+              accessibilityRole="button" onPress={openDownloads}>
+              <Text style={styles.openLabel}>Open Downloads</Text>
+              <Ionicons name="arrow-forward" size={17} color="#FFFFFF" />
+            </TouchableOpacity>
           </View>
-
-          {/* Segmented Linear Progress Track */}
-          <View style={[styles.progressBarTrack, { backgroundColor: theme.surfaceSubtle }]}>
-            {storageBreakdown.photos.pct > 0 && (
-              <View style={[styles.progressSlice, { backgroundColor: '#4F46E5', width: `${storageBreakdown.photos.pct}%` }]} />
-            )}
-            {storageBreakdown.pdf.pct > 0 && (
-              <View style={[styles.progressSlice, { backgroundColor: '#E11D48', width: `${storageBreakdown.pdf.pct}%` }]} />
-            )}
-            {storageBreakdown.signatures.pct > 0 && (
-              <View style={[styles.progressSlice, { backgroundColor: '#059669', width: `${storageBreakdown.signatures.pct}%` }]} />
-            )}
-            {storageBreakdown.compressor.pct > 0 && (
-              <View style={[styles.progressSlice, { backgroundColor: '#D97706', width: `${storageBreakdown.compressor.pct}%` }]} />
-            )}
-          </View>
-
-          {/* Category Legend Row */}
-          <View style={styles.legendContainer}>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: '#4F46E5' }]} />
-              <Text style={[styles.legendLabel, { color: theme.textSecondary }]}>Photos</Text>
-              <Text style={[styles.legendValue, { color: theme.text }]}>{storageBreakdown.photos.formatted}</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: '#E11D48' }]} />
-              <Text style={[styles.legendLabel, { color: theme.textSecondary }]}>PDFs</Text>
-              <Text style={[styles.legendValue, { color: theme.text }]}>{storageBreakdown.pdf.formatted}</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: '#059669' }]} />
-              <Text style={[styles.legendLabel, { color: theme.textSecondary }]}>Signatures</Text>
-              <Text style={[styles.legendValue, { color: theme.text }]}>{storageBreakdown.signatures.formatted}</Text>
-            </View>
-          </View>
-        </View>
+        )}
 
         {/* Categories / Filter Chips */}
         <View style={styles.filterSection}>
@@ -506,6 +453,11 @@ export default function MyFilesScreen() {
                       {formatDateSafe(item.createdAt)}
                     </Text>
                   </View>
+                  {supportsDownloads && (
+                    <Text style={[styles.downloadStatus, { color: item.downloadUri ? theme.success : theme.textSecondary }]}>
+                      {item.downloadUri ? 'Downloaded' : item.downloadStatus === 'failed' ? 'Download failed · Retry in menu' : 'In FormFit'}
+                    </Text>
+                  )}
                 </View>
 
                 {/* Right Action Icons: Direct Eye View + 3-Dot Sheet Menu */}
@@ -522,6 +474,7 @@ export default function MyFilesScreen() {
                     )}
 
                     <TouchableOpacity
+                      accessibilityLabel={"File options for " + item.fileName}
                       onPress={() => setActionSheetItem(item)}
                       style={[styles.rowIconBtn, { backgroundColor: theme.surfaceSubtle }]}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -614,12 +567,26 @@ export default function MyFilesScreen() {
                 </Text>
               </View>
 
+              {supportsDownloads && (
+                <TouchableOpacity style={styles.actionSheetRow} onPress={async () => {
+                  const item = actionSheetItem;
+                  setActionSheetItem(null);
+                  showSaved(await downloadFile(item));
+                }}>
+                  <View style={[styles.actionSheetIcon, { backgroundColor: theme.badgeBg }]}>
+                    <Ionicons name="download-outline" size={19} color={theme.primary} />
+                  </View>
+                  <Text style={[styles.actionSheetRowText, { color: theme.primary, marginLeft: 16 }]}>
+                    {actionSheetItem.downloadUri ? 'Download another copy' : 'Save to Downloads'}
+                  </Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity style={styles.actionSheetRow} onPress={()=>{
                 setNewName(actionSheetItem.fileName.replace(/\.[^.]+$/,''));
                 setRenaming(actionSheetItem);setActionSheetItem(null);
               }}>
                 <Ionicons name="pencil-outline" size={18} color={theme.primary}/>
-                <Text style={[styles.actionSheetRowText,{color:theme.text,marginLeft:16}]}>Rename file</Text>
+                <Text style={[styles.actionSheetRowText,{color:theme.text,marginLeft:16}]}>Rename in FormFit</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.actionSheetRow}
@@ -634,10 +601,10 @@ export default function MyFilesScreen() {
                 </View>
                 <View style={styles.sheetActionCol}>
                   <Text style={[styles.actionSheetRowText, { color: theme.text }]}>
-                    {actionSheetItem.format === 'pdf' ? 'View & Read PDF' : 'View Image'}
+                    {actionSheetItem.format === 'zip' ? 'Share ZIP' : 'Open file'}
                   </Text>
                   <Text style={[styles.actionSheetRowDesc, { color: theme.textSecondary }]}>
-                    Open in built-in reader
+                    {actionSheetItem.format === 'zip' ? 'Send the archive to another app' : 'Preview in FormFit'}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -654,7 +621,7 @@ export default function MyFilesScreen() {
                   <Ionicons name="share-social-outline" size={18} color={theme.text} />
                 </View>
                 <View style={styles.sheetActionCol}>
-                  <Text style={[styles.actionSheetRowText, { color: theme.text }]}>Share or Export</Text>
+                  <Text style={[styles.actionSheetRowText, { color: theme.text }]}>Share</Text>
                   <Text style={[styles.actionSheetRowDesc, { color: theme.textSecondary }]}>
                     Send via apps, WhatsApp, or Drive
                   </Text>
@@ -673,9 +640,9 @@ export default function MyFilesScreen() {
                   <Ionicons name="trash-outline" size={18} color="#DC2626" />
                 </View>
                 <View style={styles.sheetActionCol}>
-                  <Text style={[styles.actionSheetRowText, { color: '#DC2626' }]}>Delete File</Text>
+                  <Text style={[styles.actionSheetRowText, { color: '#DC2626' }]}>Delete from FormFit</Text>
                   <Text style={[styles.actionSheetRowDesc, { color: theme.textSecondary }]}>
-                    Remove permanently from device
+                    Downloads stay on your phone
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -714,7 +681,7 @@ export default function MyFilesScreen() {
                 onPress={() => handleShareOrDownload(photoPreviewItem)}
               >
                 <Ionicons name="share-social" size={17} color="#FFFFFF" />
-                <Text style={styles.imageModalShareText}>Share or Export</Text>
+                <Text style={styles.imageModalShareText}>Share</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -783,71 +750,14 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     ...shadows.subtle,
   },
-  storageHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 12,
-  },
-  storageCardLabel: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 2,
-  },
-  storageBigNumber: {
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  storageSubText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  storageShieldBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 6,
-    gap: 4,
-  },
-  storageShieldText: {
-    fontSize: 9.5,
-    fontWeight: '700',
-  },
-  progressBarTrack: {
-    height: 6,
-    borderRadius: 3,
-    flexDirection: 'row',
-    overflow: 'hidden',
-    marginBottom: 12,
-  },
-  progressSlice: {
-    height: '100%',
-  },
-  legendContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  legendDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  legendLabel: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  legendValue: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
+  destinationRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  folderIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  destinationTitle: { fontSize: 16, fontWeight: '700' },
+  destinationPath: { fontSize: 13, marginTop: 2, fontWeight: '600' },
+  destinationNote: { fontSize: 13, lineHeight: 19, marginVertical: 12 },
+  openFolder: { minHeight: 44, flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', borderRadius: 12 },
+  openLabel: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
+  downloadStatus: { marginTop: 4, fontSize: 11, fontWeight: '600' },
 
   // Filters
   filterSection: {

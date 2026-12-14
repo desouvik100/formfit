@@ -1,3 +1,4 @@
+import { batchLabel } from '../../src/services/downloads';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -276,7 +277,7 @@ export default function PdfToImagesScreen() {
         await FileSystem.deleteAsync(tempZip, { idempotent: true }).catch(() => {});
 
         const displayName = `${renderedPages.length} ${ext.toUpperCase()} pages ZIP`;
-        await addRecentFile({
+        const entry = await addRecentFile({
           fileName: saved.fileName,
           displayName,
           uri: saved.uri,
@@ -293,7 +294,7 @@ export default function PdfToImagesScreen() {
           sizeFormatted: saved.sizeFormatted,
           count: renderedPages.length,
           ext,
-          items: [saved],
+          items: [entry],
         });
       } else {
         const savedItems = [];
@@ -304,12 +305,7 @@ export default function PdfToImagesScreen() {
           const saved = await saveExportedFile(tempImg, `formfit_${baseStem}_p${p.page}`, ext);
           await FileSystem.deleteAsync(tempImg, { idempotent: true }).catch(() => {});
 
-          savedItems.push({
-            ...saved,
-            page: p.page,
-          });
-
-          await addRecentFile({
+          const entry = await addRecentFile({
             fileName: saved.fileName,
             displayName: `PDF page ${p.page} (${ext.toUpperCase()})`,
             uri: saved.uri,
@@ -318,6 +314,7 @@ export default function PdfToImagesScreen() {
             sizeFormatted: saved.sizeFormatted,
             format: ext,
           });
+          savedItems.push({ ...entry, page: p.page });
         }
 
         setExportResult({
@@ -710,9 +707,7 @@ export default function PdfToImagesScreen() {
                       Exported {exportResult.count} {exportResult.count === 1 ? 'image' : 'images'}
                     </Text>
                     <Text style={[styles.resultSub, { color: theme.textSecondary }]}>
-                      {exportResult.mode === 'zip'
-                        ? `${exportResult.fileName} · ${exportResult.sizeFormatted}`
-                        : `Saved to Recent exports · ${exportResult.sizeFormatted}`}
+                      {batchLabel(exportResult.items)} · {exportResult.sizeFormatted}
                     </Text>
                   </View>
                 </View>

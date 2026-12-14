@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -32,7 +33,7 @@ const OUTPUT_FORMATS = [
 
 export default function ImageCompressorScreen() {
   const { theme } = useTheme();
-  const { addRecentFile } = useStorage();
+  const { addRecentFile, autoDownload } = useStorage();
   const router = useRouter();
 
   const { kb } = useLocalSearchParams();
@@ -155,7 +156,8 @@ export default function ImageCompressorScreen() {
       saving.current=true;
       const saved = await saveExportedFile(compressionResult.uri, 'compressed_image', format);
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         uri: saved.uri,
         tool: 'compressor',
@@ -171,26 +173,7 @@ export default function ImageCompressorScreen() {
         const mime = format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg';
         await shareFile(saved.uri, mime, `Share ${saved.fileName}`);
       } else {
-        Alert.alert(
-          'Image Saved',
-          `Saved ${saved.fileName} (${saved.sizeFormatted}). Available in My Files.`,
-          [
-            {
-              text: 'Save to Downloads / Share',
-              onPress: () =>
-                shareFile(
-                  saved.uri,
-                  format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg',
-                  `Save ${saved.fileName}`
-                ),
-            },
-            {
-              text: 'View in My Files',
-              onPress: () => router.push('/(tabs)/files'),
-            },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
 
 
@@ -591,7 +574,7 @@ export default function ImageCompressorScreen() {
                     activeOpacity={0.85}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>Save</Text>
+                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

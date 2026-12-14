@@ -1,3 +1,4 @@
+import { locationLabel, openDownloads } from '../../src/services/downloads';
 import { warmup } from '../../src/services/warmup';
 import { confirmUpload } from '../../src/services/confirmUpload';
 import React, { useEffect, useState } from 'react';
@@ -146,10 +147,9 @@ export default function DocxToPdfScreen() {
         },
       });
 
-      setConversionResult(result);
       setConversionProgress(null);
 
-      await addRecentFile({
+      const entry = await addRecentFile({
         fileName: result.fileName,
         uri: result.uri,
         tool: 'docx-to-pdf',
@@ -158,8 +158,9 @@ export default function DocxToPdfScreen() {
         format: 'pdf',
       });
 
+      setConversionResult({ ...result, ...entry });
       Alert.alert(
-          'Conversion Complete',
+          locationLabel(entry),
           `Converted to PDF in ${Math.max(1, Math.round((result.conversionTimeMs || 1000) / 1000))}s.`,
           [
             { text: 'View PDF', onPress: () => handleViewPdf(result) },
@@ -175,13 +176,13 @@ export default function DocxToPdfScreen() {
     }
   };
 
-  const handleSharePdf = async (savePrompt = false) => {
+  const handleSharePdf = async () => {
     if (!conversionResult) return;
     try {
       await shareFile(
         conversionResult.uri,
         'application/pdf',
-        savePrompt ? `Save ${conversionResult.fileName}` : `Share ${conversionResult.fileName}`
+        `Share ${conversionResult.fileName}`
       );
     } catch (err) {
       Alert.alert('Action Failed', err.message);
@@ -296,16 +297,16 @@ export default function DocxToPdfScreen() {
 
                 <View style={styles.actionRow}>
                   <TouchableOpacity
-                    onPress={() => handleSharePdf(true)}
+                    onPress={() => conversionResult.downloadUri ? openDownloads() : router.push('/(tabs)/files')}
                     style={[styles.saveBtn, { backgroundColor: theme.primary }]}
                     activeOpacity={0.85}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>Save to Device</Text>
+                    <Text style={styles.saveBtnText}>{conversionResult.downloadUri ? 'Open Downloads' : 'My files'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    onPress={() => handleSharePdf(false)}
+                    onPress={() => handleSharePdf()}
                     style={[styles.shareBtn, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}
                     activeOpacity={0.85}
                   >

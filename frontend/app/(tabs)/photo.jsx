@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -75,7 +76,7 @@ let sessionAdvancedOpen = false;
 export default function PhotoStudioScreen() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
-  const { addRecentFile } = useStorage();
+  const { addRecentFile, autoDownload } = useStorage();
   const { isPremium } = usePremium();
   const { getPresetById } = usePresets();
   const params = useLocalSearchParams();
@@ -444,7 +445,8 @@ export default function PhotoStudioScreen() {
           ? 'Square photo'
           : 'Resized photo';
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         displayName: displayLabel,
         uri: saved.uri,
@@ -467,14 +469,7 @@ export default function PhotoStudioScreen() {
           'Share photo'
         );
       } else {
-        Alert.alert(
-          'Saved to your device',
-          `${displayLabel} (${saved.sizeFormatted}) is saved in Docs.`,
-          [
-            { text: 'View in Docs', onPress: () => router.push('/(tabs)/files') },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
     } catch (err) {
       Alert.alert('Save failed', err.message);
@@ -1453,7 +1448,7 @@ export default function PhotoStudioScreen() {
                   style={[styles.exportMainBtn, { backgroundColor: ctaBg }]}
                 >
                   <Ionicons name="download-outline" size={17} color={ctaText} />
-                  <Text style={[styles.exportMainBtnText, { color: ctaText }]}>Save to device</Text>
+                  <Text style={[styles.exportMainBtnText, { color: ctaText }]}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity

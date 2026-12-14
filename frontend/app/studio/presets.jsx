@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import { certificates } from '../../src/config/examPresets';
 import { pickPdfFiles, inspectPdfDocument } from '../../src/services/pdfEngine';
 import { Linking } from 'react-native';
@@ -46,7 +47,7 @@ export default function PresetsScreen() {
   const [showOriginal, setShowOriginal] = useState(false);
   const { theme } = useTheme();
   const { presets, addCustomPreset, deletePreset } = usePresets();
-  const { addRecentFile } = useStorage();
+  const { addRecentFile, autoDownload } = useStorage();
   const router = useRouter();
   const bridgeRef = useRef(null);
 
@@ -218,7 +219,8 @@ export default function PresetsScreen() {
       const prefix = flowPreset.category === 'signature' ? 'signature_exam' : 'exam_photo';
       const saved = await saveExportedFile(flowResult.uri, prefix, ext);
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         displayName: flowPreset.title,
         presetLabel: flowPreset.title,
@@ -235,10 +237,7 @@ export default function PresetsScreen() {
       if (doShare) {
         await shareFile(saved.uri, `image/${ext === 'png' ? 'png' : 'jpeg'}`, `Share ${flowPreset.title}`);
       } else {
-        Alert.alert('Saved to Docs', `${flowPreset.title} (${saved.sizeFormatted}) saved to your device.`, [
-          { text: 'View in Docs', onPress: () => router.push('/(tabs)/files') },
-          { text: 'Done', style: 'cancel' },
-        ]);
+        showSaved(entry, router);
       }
     } catch (err) {
       Alert.alert('Save failed', err.message);
@@ -529,7 +528,7 @@ export default function PresetsScreen() {
                 style={[styles.flowPrimaryBtn, { backgroundColor: theme.primary }]}
               >
                 <Ionicons name="download-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.flowPrimaryBtnText}>{t('save')}</Text>
+                <Text style={styles.flowPrimaryBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity

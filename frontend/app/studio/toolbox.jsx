@@ -1,3 +1,4 @@
+import { locationLabel, batchLabel } from '../../src/services/downloads';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -191,7 +192,8 @@ export default function Toolbox() {
     if (!saved.sizeBytes) throw new Error('No output. Check storage.');
     const item = await addRecentFile({ ...saved, format, tool: key, displayName: tool[2] });
     setResult(item);
-    setMessage('Saved in My files · ' + saved.sizeFormatted);
+    setMessage(locationLabel(item) + ' · ' + saved.sizeFormatted);
+    return item;
   }
   async function run() {
     if (lock.current) return;
@@ -257,7 +259,7 @@ export default function Toolbox() {
         });
         if (pick.canceled) return;
         if (batch) {
-          let count = 0;
+          const outputs = [];
           const assets = pick.assets.slice(0, 8);
           for (const [i, asset] of assets.entries()) {
             if (stop.current) break;
@@ -274,8 +276,7 @@ export default function Toolbox() {
               });
               remember(out.uri);
               if (out.achieved && !stop.current) {
-                await save(out.uri, 'jpg');
-                count++;
+                outputs.push(await save(out.uri, 'jpg'));
               }
             } finally {
               cleanup();
@@ -283,10 +284,10 @@ export default function Toolbox() {
           }
           setMessage(
             (stop.current ? 'Stopped. ' : '') +
-              count +
+              outputs.length +
               ' of ' +
               assets.length +
-              ' saved. Files over the limit are skipped.',
+              ' saved. ' + (outputs.length ? batchLabel(outputs) : 'Files over the limit are skipped.'),
           );
         } else {
           const jpg = await prepare(pick.assets[0]);

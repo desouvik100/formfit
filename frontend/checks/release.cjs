@@ -43,6 +43,7 @@ test('merge and split preserve page order and reject failed writes', async () =>
   }
   const fileSystem = {
     documentDirectory: 'local/',
+    cacheDirectory: 'cache/',
     EncodingType: { Base64: 'base64' },
     writeAsStringAsync: async (path, data) => files.set(path, Buffer.from(data, 'base64')),
     getInfoAsync: async (path) => ({ exists: files.has(path), size: files.get(path)?.length }),
@@ -61,8 +62,10 @@ test('merge and split preserve page order and reject failed writes', async () =>
   const widths = async (path) =>
     (await PDFDocument.load(files.get(path))).getPages().map((p) => p.getWidth());
   const merged = await engine.mergePdfDocuments(['101', '205']);
+  assert.ok(merged.uri.startsWith("cache/"));
   assert.deepEqual(await widths(merged.uri), [101, 205]);
   const split = await engine.splitPdfDocument({ pdfUri: merged.uri, pageIndices: [2] });
+  assert.ok(split.uri.startsWith("cache/"));
   assert.deepEqual(await widths(split.uri), [205]);
   await assert.rejects(engine.writePdfToFile('empty', []), /empty/);
   files.set = () => {};
@@ -371,4 +374,48 @@ test('operator endpoints are disabled by default and reject missing credentials'
     if (original===undefined) delete process.env.FORMFIT_METRICS_TOKEN;
     else process.env.FORMFIT_METRICS_TOKEN=original;
   }
+});
+
+const downloadService = (publishDownload, Version = 33) => service('downloads', {
+  'react-native': { Platform: { OS: 'android', Version }, Alert: {}, Linking: {} },
+  expo: { requireOptionalNativeModule: () => ({ publishDownload }) },
+});
+const exportItem = { fileName: 'test:photo.jpg', uri: 'file:///formfit_exports/img.jpg' };
+
+test('share, private mode and legacy Android never write public copies', async () => {
+  let calls = 0;
+  const native = () => calls++;
+  const api = await downloadService(native);
+  assert.equal((await api.publishCopy(exportItem, false)).downloadStatus, 'private');
+  assert.equal((await api.publishCopy({ ...exportItem, shareOnly: true })).downloadStatus, 'private');
+  const legacy = await downloadService(native, 28);
+  assert.equal((await legacy.publishCopy(exportItem)).downloadStatus, 'private');
+  assert.equal(calls, 0);
+});
+
+test('download sanitizes names and coalesces overlapping requests', async () => {
+  const writes = [];
+  const api = await downloadService(async (...args) => {
+    writes.push(args);
+    return 'content://downloads/5';
+  });
+  const results = await Promise.all([api.publishCopy(exportItem), api.publishCopy(exportItem)]);
+  assert.deepEqual(writes, [[exportItem.uri, 'test_photo.jpg']]);
+  assert.equal(results[1].downloadUri, 'content://downloads/5');
+  assert.match(api.batchLabel(results), /Downloads\/FormFit/);
+});
+
+test('failed downloads keep the app copy, report partial batches and allow retry', async () => {
+  let attempts = 0;
+  const api = await downloadService(async () => {
+    if (!attempts++) throw Error('disk full');
+    return 'content://downloads/6';
+  });
+  const failed = await api.publishCopy(exportItem);
+  assert.equal(failed.downloadStatus, 'failed');
+  assert.match(api.locationLabel(failed), /failed/);
+  const retry = await api.publishCopy(exportItem);
+  assert.match(api.batchLabel([failed, retry]), /1 of 2/);
+  const stale = await downloadService(undefined);
+  assert.equal((await stale.publishCopy(exportItem)).downloadStatus, 'failed');
 });

@@ -135,7 +135,7 @@ export default function SettingsScreen() {
     if (!storageStats?.totalFiles) return;
     Alert.alert(
       'Clear saved exports',
-      `Remove all ${storageStats.totalFiles} exported files (${storageStats.totalFormatted}) from this device?`,
+      `Remove all ${storageStats.totalFiles} exported files (${storageStats.totalFormatted}) from FormFit? Downloads will stay on your phone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -506,7 +506,7 @@ export default function SettingsScreen() {
                 color={theme.success}
               />
               <Text style={[styles.localNoteText, { color: theme.textSecondary }]}>
-                Photos & viewer documents stay private on your device.
+                Manage copies in Downloads separately in your phone’s files.
               </Text>
             </View>
           </View>
@@ -529,7 +529,7 @@ export default function SettingsScreen() {
                   Auto-delete recent exports
                 </Text>
                 <Text style={[styles.rowSubtitle, { color: theme.textSecondary }]}>
-                  Protects sensitive IDs like Aadhaar or passports
+                  Only removes app copies. Downloads stay on your phone.
                 </Text>
               </View>
             </View>

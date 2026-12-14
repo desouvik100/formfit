@@ -1,3 +1,4 @@
+import { locationLabel, openDownloads } from '../../src/services/downloads';
 import { warmup } from '../../src/services/warmup';
 import { confirmUpload } from '../../src/services/confirmUpload';
 import React, { useEffect, useState } from 'react';
@@ -128,10 +129,9 @@ export default function PdfToDocxScreen() {
         },
       });
 
-      setConversionResult(result);
       setConversionProgress(null);
 
-      await addRecentFile({
+      const entry = await addRecentFile({
         fileName: result.fileName,
         uri: result.uri,
         tool: 'pdf-to-docx',
@@ -140,8 +140,9 @@ export default function PdfToDocxScreen() {
         format: 'docx',
       });
 
+      setConversionResult({ ...result, ...entry });
       Alert.alert(
-          'Conversion Complete',
+          locationLabel(entry),
           `Converted to Word (.docx) in ${Math.max(1, Math.round((result.conversionTimeMs || 1000) / 1000))}s.`,
           [
             { text: 'View in My Files', onPress: () => router.push('/(tabs)/files') },
@@ -157,13 +158,13 @@ export default function PdfToDocxScreen() {
     }
   };
 
-  const handleShareDocx = async (savePrompt = false) => {
+  const handleShareDocx = async () => {
     if (!conversionResult) return;
     try {
       await shareFile(
         conversionResult.uri,
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        savePrompt ? `Save ${conversionResult.fileName}` : `Share ${conversionResult.fileName}`
+        `Share ${conversionResult.fileName}`
       );
     } catch (err) {
       Alert.alert('Action Failed', err.message);
@@ -287,16 +288,16 @@ export default function PdfToDocxScreen() {
 
                 <View style={styles.actionRow}>
                   <TouchableOpacity
-                    onPress={() => handleShareDocx(true)}
+                    onPress={() => conversionResult.downloadUri ? openDownloads() : router.push('/(tabs)/files')}
                     style={[styles.saveBtn, { backgroundColor: theme.primary }]}
                     activeOpacity={0.85}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>Save to Device</Text>
+                    <Text style={styles.saveBtnText}>{conversionResult.downloadUri ? 'Open Downloads' : 'My files'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    onPress={() => handleShareDocx(false)}
+                    onPress={() => handleShareDocx()}
                     style={[styles.shareBtn, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}
                     activeOpacity={0.85}
                   >

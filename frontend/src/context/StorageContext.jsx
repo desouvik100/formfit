@@ -1,3 +1,4 @@
+import { publishCopy, supportsDownloads } from '../services/downloads';
 import * as FS from 'expo-file-system/legacy';
 import { FORMFIT_DIR } from '../utils/fileUtils';
 import { trackConversion } from '../services/analyticsService';
@@ -6,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatFileSize } from '../utils/unitConverter';
 import { deleteLocalFile, listDiskExportedFiles } from '../utils/fileUtils';
 
+const DOWNLOAD_KEY = '@formfit_download_copies';
 const STORAGE_KEY = '@formfit_recent_files';
 const AUTO_DELETE_KEY = '@formfit_auto_delete_policy';
 
@@ -101,6 +103,30 @@ const StorageContext = createContext({
 });
 
 export const StorageProvider = ({ children }) => {
+  const [autoDownload, setAutoDownload] = useState(false);
+  useEffect(() => {
+    if (supportsDownloads) AsyncStorage.getItem(DOWNLOAD_KEY)
+      .then(value => setAutoDownload(value !== 'off')).catch(() => setAutoDownload(false));
+  }, []);
+
+  async function changeDownloads(enabled) {
+    await AsyncStorage.setItem(DOWNLOAD_KEY, enabled ? 'on' : 'off');
+    setAutoDownload(enabled);
+  }
+
+  async function downloadFile(item) {
+    const result = await publishCopy(item);
+    const updated = { ...item, ...result };
+    if (result.downloadUri) {
+      setRecentFiles(prev => {
+        const next = prev.map(f => f.uri === item.uri ? updated : f);
+        AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+        return next;
+      });
+    }
+    return updated;
+  }
+
   const [recentFiles, setRecentFiles] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [autoDeletePolicy, setAutoDeletePolicyState] = useState('off');
@@ -114,7 +140,7 @@ export const StorageProvider = ({ children }) => {
     for (const entry of items) {
       const ts = Number(entry.createdAt || now);
       if (now - ts > opt.ms) {
-        if (entry.uri) {
+        if (entry.uri?.startsWith(FORMFIT_DIR)) {
           await deleteLocalFile(entry.uri).catch(() => {});
         }
       } else {
@@ -198,6 +224,7 @@ export const StorageProvider = ({ children }) => {
   const addRecentFile = async (item) => {
     try {
       const newEntry = {
+        ...await publishCopy(item, autoDownload),
         id: item.id || `file_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         fileName: item.fileName || 'document',
         displayName: item.displayName || item.presetLabel || null,
@@ -248,11 +275,11 @@ export const StorageProvider = ({ children }) => {
 
   const removeRecentFile = async (id) => {
     try {
-      const fileToRemove = recentFiles.find((f) => f.id === id);
-      if (fileToRemove && fileToRemove.uri) {
-        await deleteLocalFile(fileToRemove.uri);
+      const ids = new Set(Array.isArray(id) ? id : [id]);
+      for (const file of recentFiles) {
+        if (ids.has(file.id) && file.uri?.startsWith(FORMFIT_DIR)) await deleteLocalFile(file.uri);
       }
-      const updated = recentFiles.filter((f) => f.id !== id);
+      const updated = recentFiles.filter(f => !ids.has(f.id));
       setRecentFiles(updated);
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch (err) {
@@ -263,7 +290,7 @@ export const StorageProvider = ({ children }) => {
   const clearAllRecentFiles = async () => {
     try {
       for (const f of recentFiles) {
-        if (f.uri) {
+        if (f.uri?.startsWith(FORMFIT_DIR)) {
           await deleteLocalFile(f.uri);
         }
       }
@@ -285,6 +312,9 @@ export const StorageProvider = ({ children }) => {
     <StorageContext.Provider
       value={{
         recentFiles,
+        autoDownload,
+        changeDownloads,
+        downloadFile,
         isLoading,
         autoDeletePolicy,
         setAutoDeletePolicy,

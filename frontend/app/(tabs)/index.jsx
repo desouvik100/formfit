@@ -182,7 +182,7 @@ export default function HomeScreen() {
     refreshRecentFiles,
     removeRecentFile,
     autoDeletePolicy,
-    storageStats,
+    storageStats, autoDownload,
   } = useStorage();
   const { isPremium } = usePremium();
   const router = useRouter();
@@ -334,7 +334,7 @@ export default function HomeScreen() {
   const handleDeleteFile = (item) => {
     Alert.alert(
       'Delete document',
-      `Delete "${getReadableExportTitle(item)}" from FormFit?`,
+      `Delete "${getReadableExportTitle(item)}" from FormFit? Downloads will stay on your phone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -410,7 +410,7 @@ export default function HomeScreen() {
               activeOpacity={0.78}
             >
               <Ionicons name="folder-open-outline" size={15} color={theme.primary} />
-              <Text style={[styles.docsPillText, { color: theme.text }]}>Docs</Text>
+              <Text style={[styles.docsPillText, { color: theme.text }]}>Files</Text>
               {recentFiles.length > 0 && (
                 <View style={[styles.docsCountBadge, { backgroundColor: theme.badgeBg }]}>
                   <Text style={[styles.docsCountText, { color: theme.primary }]}>
@@ -952,11 +952,12 @@ export default function HomeScreen() {
               ) : (
                 <>
                   <Text style={[styles.infoModalTitle, { color: theme.text }]}>
-                    What Docs shows ({recentFiles.length})
+                    My files ({recentFiles.length})
                   </Text>
                   <Text style={[styles.infoModalDesc, { color: theme.textSecondary }]}>
-                    Docs holds all photos, signatures, and PDFs exported on your device ({storageStats.totalFormatted || '0 B'} used).{'\n'}
-                    Auto-delete is currently set to: {retentionLabel}.
+                    FormFit keeps a copy of your exports ({storageStats.totalFormatted || '0 B'} used).{'\n'}
+                     {autoDownload ? 'New exports also go to Downloads/FormFit.' : 'New exports stay in the app.'}{'\n'}
+                    Auto-delete for app copies only · {retentionLabel}.
                   </Text>
                   <View style={styles.infoModalBtnRow}>
                     <TouchableOpacity
@@ -966,7 +967,7 @@ export default function HomeScreen() {
                       }}
                       style={[styles.infoModalPrimaryBtn, { flex: 1, backgroundColor: theme.primary }]}
                     >
-                      <Text style={styles.infoModalPrimaryBtnText}>Open Docs</Text>
+                      <Text style={styles.infoModalPrimaryBtnText}>My files</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => {
@@ -1070,7 +1071,7 @@ export default function HomeScreen() {
                 <View style={styles.sheetActionTextCol}>
                   <Text style={[styles.sheetActionLabel, { color: '#DC2626' }]}>Delete file</Text>
                   <Text style={[styles.sheetActionDesc, { color: theme.textSecondary }]}>
-                    Remove from device storage
+                    Remove from FormFit only
                   </Text>
                 </View>
               </TouchableOpacity>

@@ -11,7 +11,6 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import { PDFDocument } from 'pdf-lib';
 import { formatFileSize } from '../utils/unitConverter';
 import {
-  ensureDirectoryExists,
   uint8ToBase64,
   deleteLocalFile,
 } from '../utils/fileUtils';
@@ -344,9 +343,8 @@ export const mergePdfDocuments = async (pdfUris = []) => {
 
   const mergedBytes = await mergedDoc.save();
 
-  await ensureDirectoryExists();
   const outputFileName = `formfit_merged_${Date.now()}.pdf`;
-  const destUri = `${FileSystem.documentDirectory}formfit_exports/${outputFileName}`;
+  const destUri = `${FileSystem.cacheDirectory}${outputFileName}`;
 
   await writePdfToFile(destUri, mergedBytes);
 
@@ -391,9 +389,8 @@ export const splitPdfDocument = async ({ pdfUri, pageIndices = [] }) => {
 
   const extractedBytes = await extractedDoc.save();
 
-  await ensureDirectoryExists();
   const outputFileName = `formfit_split_${Date.now()}.pdf`;
-  const destUri = `${FileSystem.documentDirectory}formfit_exports/${outputFileName}`;
+  const destUri = `${FileSystem.cacheDirectory}${outputFileName}`;
 
   await writePdfToFile(destUri, extractedBytes);
 

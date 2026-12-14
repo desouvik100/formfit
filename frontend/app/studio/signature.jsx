@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -37,7 +38,7 @@ export default function SignatureStudioScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { theme, isDark } = useTheme();
-  const { addRecentFile } = useStorage();
+  const { addRecentFile, autoDownload } = useStorage();
   const bridgeRef = useRef(null);
 
   const [rawSignature, setRawSignature] = useState(null);
@@ -165,7 +166,8 @@ export default function SignatureStudioScreen() {
         'jpg'
       );
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         uri: saved.uri,
         tool: 'signature',
@@ -179,21 +181,7 @@ export default function SignatureStudioScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'image/jpeg', 'Share Signature');
       } else {
-        Alert.alert(
-          'Signature Saved',
-          `Saved ${saved.fileName} (${saved.sizeFormatted}). Ready for portal upload.`,
-          [
-            {
-              text: 'Save to Downloads / Share',
-              onPress: () => shareFile(saved.uri, 'image/jpeg', 'Save or Share Signature'),
-            },
-            {
-              text: 'View in My Docs',
-              onPress: () => router.push('/(tabs)/files'),
-            },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
 
 
@@ -603,7 +591,7 @@ export default function SignatureStudioScreen() {
                     activeOpacity={0.86}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>Save Signature</Text>
+                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
