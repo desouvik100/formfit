@@ -1,0 +1,282 @@
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { formatFileSize } from '../utils/unitConverter';
+import { deleteLocalFile, listDiskExportedFiles } from '../utils/fileUtils';
+
+const STORAGE_KEY = '@formfit_recent_files';
+const AUTO_DELETE_KEY = '@formfit_auto_delete_policy';
+
+export const AUTO_DELETE_OPTIONS = [
+  { id: 'off', label: 'Off', ms: 0 },
+  { id: '1d', label: '1 day', ms: 24 * 60 * 60 * 1000 },
+  { id: '7d', label: '7 days', ms: 7 * 24 * 60 * 60 * 1000 },
+];
+
+export const getReadableExportTitle = (item) => {
+  if (!item) return 'Exported file';
+
+  const formatShortDate = (val) => {
+    try {
+      const d = new Date(val || Date.now());
+      if (isNaN(d.getTime())) return 'Recent';
+      return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    } catch {
+      return 'Recent';
+    }
+  };
+
+  let base = item.displayName || item.presetLabel || '';
+  if (!base) {
+    const rawName = (item.fileName || '').toLowerCase();
+    const tool = (item.tool || '').toLowerCase();
+    const fmt = (item.format || '').toLowerCase();
+
+    if (tool === 'passport' || rawName.includes('passport') || rawName.includes('_sheet_')) {
+      base = rawName.includes('sheet') ? 'Passport sheet' : 'Passport photo';
+    } else if (tool === 'signature' || rawName.includes('signature')) {
+      base = 'Signature';
+    } else if (tool === 'compressor' || rawName.includes('compressed')) {
+      base = fmt === 'pdf' || tool === 'pdf-compress' ? 'Compressed PDF' : 'Compressed photo';
+    } else if (tool === 'pdf-compress') {
+      base = 'Compressed PDF';
+    } else if (tool === 'pdf-to-images' || fmt === 'zip') {
+      base = fmt === 'zip' ? 'PDF pages ZIP' : 'PDF page image';
+    } else if (tool === 'pdf-to-docx' || fmt === 'docx' || fmt === 'doc') {
+      base = 'Word document';
+    } else if (tool === 'docx-to-pdf') {
+      base = 'Converted PDF';
+    } else if (tool === 'pdf' || fmt === 'pdf') {
+      base = rawName.includes('merge')
+        ? 'Merged PDF'
+        : rawName.includes('split')
+        ? 'Split PDF'
+        : 'PDF document';
+    } else if (rawName.includes('us_visa')) {
+      base = 'US visa photo';
+    } else if (rawName.includes('ssc')) {
+      base = 'SSC photo';
+    } else if (rawName.includes('square')) {
+      base = 'Square photo';
+    } else {
+      base = 'Passport / ID photo';
+    }
+  }
+
+  return `${base}, ${formatShortDate(item.createdAt)}`;
+};
+
+const deduplicateExports = (list) => {
+  const seenUris = new Set();
+  const seenNames = new Set();
+  const result = [];
+
+  for (const item of list) {
+    if (!item || !item.uri) continue;
+    const normUri = item.uri.trim();
+    const normName = (item.fileName || '').trim().toLowerCase();
+
+    if (seenUris.has(normUri)) continue;
+    if (normName && seenNames.has(normName)) continue;
+
+    seenUris.add(normUri);
+    if (normName) seenNames.add(normName);
+    result.push(item);
+  }
+  return result;
+};
+
+const StorageContext = createContext({
+  recentFiles: [],
+  isLoading: true,
+  autoDeletePolicy: 'off',
+  setAutoDeletePolicy: async () => {},
+  refreshRecentFiles: async () => {},
+  addRecentFile: async () => {},
+  removeRecentFile: async () => {},
+  clearAllRecentFiles: async () => {},
+  storageStats: { totalFiles: 0, totalBytes: 0, totalFormatted: '0 B' },
+});
+
+export const StorageProvider = ({ children }) => {
+  const [recentFiles, setRecentFiles] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [autoDeletePolicy, setAutoDeletePolicyState] = useState('off');
+
+  const purgeExpired = useCallback(async (items, policyId) => {
+    const opt = AUTO_DELETE_OPTIONS.find((o) => o.id === policyId);
+    if (!opt || !opt.ms) return items;
+
+    const now = Date.now();
+    const kept = [];
+    for (const entry of items) {
+      const ts = Number(entry.createdAt || now);
+      if (now - ts > opt.ms) {
+        if (entry.uri) {
+          await deleteLocalFile(entry.uri).catch(() => {});
+        }
+      } else {
+        kept.push(entry);
+      }
+    }
+    return kept;
+  }, []);
+
+  const loadRecentFiles = useCallback(async () => {
+    try {
+      setIsLoading(true);
+
+      let policy = 'off';
+      try {
+        const storedPolicy = await AsyncStorage.getItem(AUTO_DELETE_KEY);
+        if (storedPolicy && AUTO_DELETE_OPTIONS.some((o) => o.id === storedPolicy)) {
+          policy = storedPolicy;
+        }
+      } catch {}
+      setAutoDeletePolicyState(policy);
+
+      let storedList = [];
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) storedList = parsed;
+        } catch {}
+      }
+
+      const diskList = await listDiskExportedFiles();
+      const fileMap = new Map();
+
+      for (const d of diskList) {
+        fileMap.set(d.uri, d);
+      }
+
+      for (const s of storedList) {
+        if (s.uri && fileMap.has(s.uri)) {
+          fileMap.set(s.uri, { ...fileMap.get(s.uri), ...s });
+        } else if (s.uri) {
+          fileMap.set(s.uri, s);
+        }
+      }
+
+      const sorted = Array.from(fileMap.values()).sort(
+        (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+      );
+      const deduped = deduplicateExports(sorted);
+      const activeList = await purgeExpired(deduped, policy);
+
+      setRecentFiles(activeList);
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(activeList));
+    } catch (err) {
+      console.warn('Failed to load recent files history:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [purgeExpired]);
+
+  useEffect(() => {
+    loadRecentFiles();
+  }, [loadRecentFiles]);
+
+  const setAutoDeletePolicy = async (nextPolicy) => {
+    if (!AUTO_DELETE_OPTIONS.some((o) => o.id === nextPolicy)) return;
+    setAutoDeletePolicyState(nextPolicy);
+    try {
+      await AsyncStorage.setItem(AUTO_DELETE_KEY, nextPolicy);
+      const cleaned = await purgeExpired(recentFiles, nextPolicy);
+      if (cleaned.length !== recentFiles.length) {
+        setRecentFiles(cleaned);
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+      }
+    } catch (err) {
+      console.warn('Failed to update auto-delete policy:', err?.message);
+    }
+  };
+
+  const addRecentFile = async (item) => {
+    try {
+      const newEntry = {
+        id: item.id || `file_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        fileName: item.fileName || 'document',
+        displayName: item.displayName || item.presetLabel || null,
+        presetLabel: item.presetLabel || null,
+        uri: item.uri,
+        tool: item.tool || 'photo',
+        sizeBytes: item.sizeBytes || 0,
+        sizeFormatted: item.sizeFormatted || formatFileSize(item.sizeBytes || 0),
+        format: item.format || 'jpg',
+        width: item.width || null,
+        height: item.height || null,
+        dpi: item.dpi || null,
+        createdAt: item.createdAt || Date.now(),
+      };
+
+      setRecentFiles((prev) => {
+        const merged = deduplicateExports([newEntry, ...prev]).slice(0, 50);
+        AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged)).catch((e) =>
+          console.warn('AsyncStorage set error:', e?.message)
+        );
+        return merged;
+      });
+
+      return newEntry;
+    } catch (err) {
+      console.error('Failed to save recent file record:', err);
+      return null;
+    }
+  };
+
+  const removeRecentFile = async (id) => {
+    try {
+      const fileToRemove = recentFiles.find((f) => f.id === id);
+      if (fileToRemove && fileToRemove.uri) {
+        await deleteLocalFile(fileToRemove.uri);
+      }
+      const updated = recentFiles.filter((f) => f.id !== id);
+      setRecentFiles(updated);
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch (err) {
+      console.error('Failed to remove recent file:', err);
+    }
+  };
+
+  const clearAllRecentFiles = async () => {
+    try {
+      for (const f of recentFiles) {
+        if (f.uri) {
+          await deleteLocalFile(f.uri);
+        }
+      }
+      setRecentFiles([]);
+      await AsyncStorage.removeItem(STORAGE_KEY);
+    } catch (err) {
+      console.error('Failed to clear files history:', err);
+    }
+  };
+
+  const totalBytes = recentFiles.reduce((acc, curr) => acc + (curr.sizeBytes || 0), 0);
+  const storageStats = {
+    totalFiles: recentFiles.length,
+    totalBytes,
+    totalFormatted: formatFileSize(totalBytes),
+  };
+
+  return (
+    <StorageContext.Provider
+      value={{
+        recentFiles,
+        isLoading,
+        autoDeletePolicy,
+        setAutoDeletePolicy,
+        refreshRecentFiles: loadRecentFiles,
+        addRecentFile,
+        removeRecentFile,
+        clearAllRecentFiles,
+        storageStats,
+      }}
+    >
+      {children}
+    </StorageContext.Provider>
+  );
+};
+
+export const useStorage = () => useContext(StorageContext);
