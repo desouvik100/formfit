@@ -173,7 +173,7 @@ export const verifyPremiumPurchase = async ({
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      8000
+      45000
     );
 
     const json = await res.json();

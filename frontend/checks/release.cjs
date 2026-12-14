@@ -10,6 +10,7 @@ async function service(name, mocks) {
   const source = fs.readFileSync(__dirname + '/../src/services/' + name + '.js', 'utf8');
   const context = vm.createContext({
     require: (id) => mocks[id],
+    process: { env: mocks.env || {} },
     console,
     Date,
     AbortController,
@@ -19,8 +20,7 @@ async function service(name, mocks) {
     setTimeout: (...args) => setTimeout(...args).unref(),
     clearTimeout,
   });
-  const mod = new vm.SourceTextModule(source, { context });
-  await mod.link((id) => {
+  const moduleFor = (id) => {
     const values = mocks[id] || {};
     return new vm.SyntheticModule(
       Object.keys(values),
@@ -29,7 +29,17 @@ async function service(name, mocks) {
       },
       { context },
     );
+  };
+  const mod = new vm.SourceTextModule(source, {
+    context,
+    async importModuleDynamically(id) {
+      const dependency = moduleFor(id);
+      await dependency.link(moduleFor);
+      await dependency.evaluate();
+      return dependency;
+    },
   });
+  await mod.link(moduleFor);
   await mod.evaluate();
   return mod.namespace;
 }
@@ -418,4 +428,103 @@ test('failed downloads keep the app copy, report partial batches and allow retry
   assert.match(api.batchLabel([failed, retry]), /1 of 2/);
   const stale = await downloadService(undefined);
   assert.equal((await stale.publishCopy(exportItem)).downloadStatus, 'failed');
+});
+
+test('email uses the public inbox, encodes the draft and falls back to sharing', async () => {
+  let url, actions, shared;
+  const api = await service('support', {
+    'expo-constants': { default: {} },
+    'react-native': {
+      Linking: { openURL: async link => { url = link; throw Error('no mail app'); } },
+      Share: { share: async data => { shared = data; } },
+      Alert: { alert: (title, text, buttons) => { actions = buttons; } },
+    },
+  });
+  await api.emailFeedback('Get help', 'Photo & PDF? #1');
+  assert.ok(url.startsWith('mailto:desouvik0000@gmail.com?'));
+  assert.equal(new URL(url).searchParams.get('body'), 'Photo & PDF? #1');
+  assert.equal(shared, undefined);
+  await actions[1].onPress();
+  assert.match(shared.message, /Photo & PDF/);
+  await api.shareApp();
+  assert.doesNotMatch(shared.message, /play.google.com/);
+});
+
+test('only matching recurring base prices can launch checkout and pending orders never unlock', async () => {
+  let callback, state = 'pending';
+  const productId = 'formfit_premium_monthly';
+  const phase = { billingPeriod: 'P1M', recurrenceMode: 1, formattedPrice: '₹55' };
+  const offer = { pricingPhasesAndroid: { pricingPhaseList: [phase] }, offerTokenAndroid: 'test' };
+  const catalog = [{ id: productId, subscriptionOffers: [offer] }];
+  const billing = await service('billingService', {
+    env: { EXPO_PUBLIC_PLAY_CHECKOUT: 'true' },
+    'expo-constants': { default: {} },
+    'react-native': { Platform: { OS: 'android' } },
+    'react-native-iap': {
+      initConnection: async () => true, fetchProducts: async () => catalog,
+      purchaseUpdatedListener: fn => { callback = fn; },
+      purchaseErrorListener: () => {},
+      requestPurchase: async () => callback({ productId, purchaseToken: 'test', purchaseState: state }),
+      getAvailablePurchases: async () => [{ productId, purchaseToken: 'test', purchaseState: state }],
+    },
+  });
+  const [plan] = await billing.fetchStoreCatalog();
+  assert.equal(plan.localizedPrice, '₹55');
+  await assert.rejects(billing.launchPlayPurchase(plan), /pending/);
+  state = 'purchased';
+  assert.equal((await billing.queryOwnedPlayPurchases())[0].purchaseToken, 'test');
+  assert.equal((await billing.launchPlayPurchase(plan)).productId, productId);
+  phase.billingPeriod = 'P1Y';
+  assert.equal(billing.storePlans(catalog).length, 0);
+  phase.billingPeriod = 'P1M';
+  offer.pricingPhasesAndroid.pricingPhaseList.push(phase);
+  assert.equal(billing.storePlans(catalog).length, 0);
+});
+
+test('server validates the exact subscription, retries acknowledgement and rechecks revoked access', async () => {
+  const productId = 'formfit_premium_yearly';
+  const packageName = 'com.formfit.app';
+  const order = { purchaseToken: 'fake-token-123', productId, packageName, productType: 'subs' };
+  const line = { productId, expiryTime: new Date(Date.now() + 3600000).toISOString() };
+  const sub = { subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE', lineItems: [line] };
+  let acknowledgements = 0, stored;
+  const purchases = {
+    subscriptionsv2: { get: async () => ({ data: sub }) },
+    subscriptions: { acknowledge: async () => { if (!acknowledgements++) throw Error('offline'); } },
+  };
+  const model = {
+    findOneAndUpdate: async (_, update) => (stored = { ...update.$set, save: async () => {} }),
+    updateOne: async () => { if (stored) stored.isActive = false; },
+    findActiveVerification: async () => stored?.isActive ? stored : null,
+  };
+  const server = await service('../../../src/services/premiumService', {
+    crypto: { default: require('node:crypto') },
+    '../models/PurchaseVerification.js': { default: model },
+    '../config/logger.js': { logger: { info() {}, warn() {}, error() {} } },
+    '../config/environment.js': { config: {
+      googlePlay: { packageName, privateKey: 'fake', isConfigured: true },
+      features: { premiumVerificationEnabled: true },
+    } },
+    '../config/database.js': { isDatabaseHealthy: () => true },
+    '../utils/errorTypes.js': { InvalidPurchaseError: class extends Error {}, DatabaseError: class extends Error {},
+      FeatureDisabledError: class extends Error {}, ExternalAPIError: class extends Error {} },
+    '../utils/constants.js': { GOOGLE_PLAY_PURCHASE_STATES: { PURCHASED: 0 }, TTL_PERIODS: { PURCHASE_VERIFICATION_DAYS: 30 } },
+    googleapis: { google: { auth: { JWT: class {} }, androidpublisher: () => ({ purchases }) } },
+  });
+  await assert.rejects(server.verifyPurchase({ ...order, productId: 'something_else' }));
+  await assert.rejects(server.verifyPurchase({ ...order, productId: 'formfit_premium_monthly' }));
+  await assert.rejects(server.verifyPurchase({ ...order, productType: 'inapp' }));
+  await assert.rejects(server.verifyPurchase(order), /confirm payment/);
+  assert.equal(stored.isActive, false);
+  assert.equal((await server.verifyPurchase(order)).isActive, true);
+  sub.acknowledgementState = 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED';
+  sub.subscriptionState = 'SUBSCRIPTION_STATE_CANCELED';
+  assert.equal((await server.verifyPurchase(order)).isActive, true);
+  assert.equal(acknowledgements, 2);
+  sub.subscriptionState = 'SUBSCRIPTION_STATE_ON_HOLD';
+  await assert.rejects(server.verifyPurchase(order));
+  assert.equal(stored.isActive, false);
+  sub.subscriptionState = 'SUBSCRIPTION_STATE_ACTIVE';
+  line.expiryTime = new Date(0).toISOString();
+  await assert.rejects(server.verifyPurchase(order));
 });

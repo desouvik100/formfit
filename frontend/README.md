@@ -92,3 +92,13 @@ Suggested screenshot order
 4. Show the Bengali or Hindi form checks and language selector.
 
 Use synthetic files in every screenshot. Avoid official logos and claims of government affiliation, guaranteed acceptance or universal offline support.
+
+### Settings, support and Play launch
+
+- The support screen works without a server. It opens an email draft to desouvik0000@gmail.com. A configured server also offers direct feedback with MongoDB and FEEDBACK_ENABLED=true.
+- Keep EXPO_PUBLIC_PLAY_LISTED=false for private testing. After the public com.formfit.app listing is reachable, enable this flag and rebuild. Share adds the listing URL and Settings shows Rate on Google Play.
+- In Play Console, link a verified payments profile and payout bank account. Set up formfit_premium_monthly with one auto-renewing P1M base plan and formfit_premium_yearly with one auto-renewing P1Y base plan. Use one standard pricing phase per product, without trials or installments. Existing formfit_premium_lifetime purchases remain restorable. Set prices in Play Console.
+- Deploy the backend from this branch over HTTPS. Configure MONGODB_URI, PREMIUM_VERIFICATION_ENABLED=true, GOOGLE_PLAY_PACKAGE_NAME=com.formfit.app, GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL and GOOGLE_PLAY_PRIVATE_KEY on the server only. Enable the Google Play Android Developer API and grant the service account app-specific order and subscription permissions. Never commit keys or put them in Expo variables.
+- Use EXPO_PUBLIC_API_URL for the HTTPS origin. Enable EXPO_PUBLIC_PLAY_CHECKOUT=true only on an internal test build first. Install through Play internal testing with a license tester. Verify the Play test payment method before confirming.
+- Check both prices, cancellation at checkout, pending approval and decline, interruption after payment, acknowledgement failure and restore on restart. Confirm one active plan, no banners, 600 DPI and the larger online upload limit. Check cancellation through the paid period, expiry, revocation and restore after reinstall. Use real sales only after these tests pass.
+- Local Pro access is cached for up to 24 hours or until the paid period ends, whichever is sooner. The upload service caches verified access for up to 15 minutes. This version rechecks with Play on restore and does not consume real-time developer notifications. Test refund and expiry delays before rollout.

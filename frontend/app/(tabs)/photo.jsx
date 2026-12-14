@@ -314,7 +314,11 @@ export default function PhotoStudioScreen() {
       return;
     }
 
-    if (!video || watching) return Alert.alert('600 DPI unavailable', 'You can still export at 300 DPI.');
+    if (watching) return;
+    if (!video) return Alert.alert('600 DPI photo export', 'Pro includes 600 DPI. You can continue at 300 DPI for free.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Compare plans', onPress: () => router.push('/premium') },
+    ]);
     Alert.alert(
       '600 DPI export',
       'Watch a video for 600 DPI this session and one hour without ads.',

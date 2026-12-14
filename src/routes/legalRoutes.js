@@ -47,7 +47,7 @@ router.get('/privacy', (req, res) => {
     <h2>Optional diagnostics</h2>
     <p>If enabled in Settings, FormFit sends export counts by tool, app version, operating system, ad events and error categories to its server. These events omit document contents, file names and account identifiers. You can turn them off in Settings.</p>
     <h2>5. User Feedback &amp; Contact</h2>
-    <p>If you submit in-app feedback, we collect your message and basic device OS metadata solely to troubleshoot issues. Feedback entries automatically expire after 90 days.</p>
+    <p>Email feedback includes your email address, selected topic, app version and message. You choose whether to send the draft in your email app. If you submit feedback directly through the app, we collect your message and basic device OS metadata solely to troubleshoot issues. Feedback entries automatically expire after 90 days.</p>
   `));
 });
 
@@ -59,7 +59,7 @@ router.get('/terms', (req, res) => {
     <h2>2. Consular &amp; Portal Guidelines</h2>
     <p>Official passport, visa, and examination photo specifications are set by external government authorities and may change without notice. Always verify the generated output against the official portal guidelines prior to submission.</p>
     <h2>3. Free &amp; Premium Plans</h2>
-    <p>Free users receive ad-supported access within daily usage quotas. FormFit Pro (Lifetime Pass or recurring Monthly/Yearly subscription) removes all advertisements and raises conversion and file size limits. Subscriptions are billed and managed through Google Play and may be canceled anytime in Play Store settings.</p>
+    <p>Free tools may include ads. FormFit Pro removes ads, enables 600 DPI photo exports and raises Word conversion upload limits. Monthly and yearly plans renew automatically at the price shown in Google Play until canceled. Cancel through Google Play to retain access until the end of your paid period. Existing lifetime purchases can be restored. Pro needs an internet connection at least once every 24 hours for verification.</p>
     <h2>4. Acceptable Use</h2>
     <p>Do not upload unlawful content or attempt to bypass rate limits or purchase verification checks.</p>
   `));

@@ -29,19 +29,11 @@ export const hashPurchaseToken = (purchaseToken) => {
 /**
  * Infer whether a product ID is a subscription or one-time product
  */
-const resolveProductType = (productId, explicitType) => {
-  if (explicitType === 'subs' || explicitType === 'inapp') return explicitType;
-  const lower = (productId || '').toLowerCase();
-  if (
-    lower.includes('monthly') ||
-    lower.includes('yearly') ||
-    lower.includes('annual') ||
-    lower.includes('sub')
-  ) {
-    return 'subs';
-  }
-  return 'inapp';
-};
+const products = new Map([
+  ['formfit_premium_monthly', 'subs'],
+  ['formfit_premium_yearly', 'subs'],
+  ['formfit_premium_lifetime', 'inapp'],
+]);
 
 /**
  * Initialize Google Play Developer API client
@@ -83,19 +75,19 @@ const acknowledgeIfNeeded = async (client, packageName, productId, purchaseToken
         token: purchaseToken,
         requestBody: {}
       });
-    } else if (client.purchases?.products?.acknowledge) {
+    } else if (productType === 'inapp' && client.purchases?.products?.acknowledge) {
       await client.purchases.products.acknowledge({
         packageName,
         productId,
         token: purchaseToken,
         requestBody: {}
       });
-    }
+    } else throw new Error('Missing acknowledgement method');
     logger.info({ productId, productType }, 'Google Play purchase acknowledged');
     return true;
   } catch (ackErr) {
-    logger.warn({ err: ackErr, productId }, 'Purchase acknowledgement warning (non-fatal)');
-    return false;
+    logger.warn({ productId, status: ackErr.response?.status }, 'Acknowledgement failed');
+    throw new ExternalAPIError('Could not confirm payment. Restore purchases to retry.', 'google_play');
   }
 };
 
@@ -116,71 +108,26 @@ const verifyWithGooglePlay = async (packageName, productId, purchaseToken, produ
     logger.info({ productId, packageName, productType }, 'Verifying purchase with Google Play API');
 
     if (productType === 'subs') {
-      // Try Subscriptions v2 API first (recommended by Google Play)
-      if (client.purchases?.subscriptionsv2?.get) {
-        const subRes = await client.purchases.subscriptionsv2.get({
-          packageName,
-          token: purchaseToken
-        });
-        const sub = subRes.data || {};
-        const state = sub.subscriptionState;
-        const activeStates = new Set([
-          'SUBSCRIPTION_STATE_ACTIVE',
-          'SUBSCRIPTION_STATE_IN_GRACE_PERIOD'
-        ]);
-        const isActiveSub = activeStates.has(state);
-        const latestLineItem = Array.isArray(sub.lineItems) ? sub.lineItems[0] : null;
-        const expiryTime = latestLineItem?.expiryTime ? new Date(latestLineItem.expiryTime) : null;
-
-        if (!isActiveSub) {
-          throw new InvalidPurchaseError(`Subscription is not active (state: ${state || 'UNKNOWN'})`);
-        }
-
-        const isAcked = sub.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED';
-        await acknowledgeIfNeeded(client, packageName, productId, purchaseToken, 'subs', isAcked);
-
-        return {
-          kind: sub.kind || 'androidpublisher#subscriptionPurchaseV2',
-          purchaseState: GOOGLE_PLAY_PURCHASE_STATES.PURCHASED,
-          purchaseTimeMillis: sub.startTime ? String(new Date(sub.startTime).getTime()) : String(Date.now()),
-          expiryTimeMillis: expiryTime ? String(expiryTime.getTime()) : null,
-          subscriptionExpiresAt: expiryTime,
-          acknowledgementState: isAcked ? 1 : 0,
-          orderId: sub.latestOrderId,
-          subscriptionState: state
-        };
-      }
-
-      // Fallback to v1 subscriptions API
-      const legacySubRes = await client.purchases.subscriptions.get({
-        packageName,
-        subscriptionId: productId,
-        token: purchaseToken
+      const { data: sub } = await client.purchases.subscriptionsv2.get({
+        packageName, token: purchaseToken
       });
-      const legacySub = legacySubRes.data || {};
-      const expiryMs = parseInt(legacySub.expiryTimeMillis || '0', 10);
-      if (!expiryMs || expiryMs < Date.now()) {
-        throw new InvalidPurchaseError('Subscription has expired or was canceled');
+      const item = sub?.lineItems?.find(line => line.productId === productId);
+      const expires = Date.parse(item?.expiryTime);
+      // A cancelled plan remains usable until the paid period ends.
+      if (!(expires > Date.now()) || ![
+        'SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', 'SUBSCRIPTION_STATE_CANCELED'
+      ].includes(sub.subscriptionState)) {
+        throw new InvalidPurchaseError('This subscription is not active for the selected plan.');
       }
-
-      await acknowledgeIfNeeded(
-        client,
-        packageName,
-        productId,
-        purchaseToken,
-        'subs',
-        legacySub.acknowledgementState === 1
-      );
-
       return {
-        kind: legacySub.kind || 'androidpublisher#subscriptionPurchase',
+        kind: sub.kind,
         purchaseState: GOOGLE_PLAY_PURCHASE_STATES.PURCHASED,
-        purchaseTimeMillis: legacySub.startTimeMillis || String(Date.now()),
-        expiryTimeMillis: legacySub.expiryTimeMillis,
-        subscriptionExpiresAt: new Date(expiryMs),
-        acknowledgementState: legacySub.acknowledgementState ?? 1,
-        orderId: legacySub.orderId,
-        purchaseType: legacySub.purchaseType
+        purchaseTimeMillis: String(Date.parse(sub.startTime) || Date.now()),
+        expiryTimeMillis: String(expires),
+        subscriptionExpiresAt: new Date(expires),
+        acknowledgementState: sub.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED' ? 1 : 0,
+        orderId: item.latestSuccessfulOrderId || sub.latestOrderId,
+        subscriptionState: sub.subscriptionState
       };
     }
 
@@ -192,23 +139,9 @@ const verifyWithGooglePlay = async (packageName, productId, purchaseToken, produ
     });
 
     const data = response.data || {};
-    if (data.purchaseState === GOOGLE_PLAY_PURCHASE_STATES.PURCHASED) {
-      await acknowledgeIfNeeded(
-        client,
-        packageName,
-        productId,
-        purchaseToken,
-        'inapp',
-        data.acknowledgementState === 1
-      );
+    if (data.consumptionState === 1 || (data.productId && data.productId !== productId)) {
+      throw new InvalidPurchaseError('Invalid one-time purchase');
     }
-
-    logger.info({
-      productId,
-      purchaseState: data.purchaseState,
-      orderId: data.orderId
-    }, 'Google Play verification successful');
-
     return {
       ...data,
       subscriptionExpiresAt: null
@@ -219,7 +152,6 @@ const verifyWithGooglePlay = async (packageName, productId, purchaseToken, produ
     }
 
     logger.error({
-      err: error,
       productId,
       statusCode: error.response?.status
     }, 'Google Play API verification failed');
@@ -247,7 +179,11 @@ const verifyWithGooglePlay = async (packageName, productId, purchaseToken, produ
  */
 export const verifyPurchase = async (verificationData) => {
   const { purchaseToken, productId, packageName, productType: explicitType } = verificationData;
-  const productType = resolveProductType(productId, explicitType);
+  const productType = products.get(productId);
+  if (!productType || (explicitType && productType !== explicitType) ||
+      !packageName || packageName !== config.googlePlay.packageName) {
+    throw new InvalidPurchaseError('Unknown FormFit product or package');
+  }
 
   if (!config.features.premiumVerificationEnabled) {
     throw new FeatureDisabledError('Premium verification is currently disabled');
@@ -260,28 +196,6 @@ export const verifyPurchase = async (verificationData) => {
   const tokenHash = hashPurchaseToken(purchaseToken);
 
   try {
-    // Return active cached verification when present and non-expired
-    const existingVerification = await PurchaseVerification.findActiveVerification(tokenHash);
-
-    if (existingVerification) {
-      logger.info({
-        tokenHash: tokenHash.substring(0, 8),
-        productId
-      }, 'Purchase already verified (cached result)');
-
-      return {
-        verified: true,
-        cached: true,
-        productId: existingVerification.productId,
-        productType: existingVerification.productType || productType,
-        purchaseDate: existingVerification.googleResponse?.purchaseTimeMillis
-          ? new Date(parseInt(existingVerification.googleResponse.purchaseTimeMillis, 10))
-          : existingVerification.verifiedAt,
-        isActive: existingVerification.isActive,
-        expiresAt: existingVerification.subscriptionExpiresAt || null
-      };
-    }
-
     // Verify with Google Play API
     const googleResponse = await verifyWithGooglePlay(packageName, productId, purchaseToken, productType);
 
@@ -296,13 +210,15 @@ export const verifyPurchase = async (verificationData) => {
       );
     }
 
-    const verification = new PurchaseVerification({
+    // Persist the verified order before acknowledgement. A failed acknowledgement
+    // remains retryable with the same token, including after an app restart.
+    const record = {
       purchaseTokenHash: tokenHash,
       productId,
       productType,
       packageName,
       purchaseState: googleResponse.purchaseState,
-      isActive: true,
+      isActive: googleResponse.acknowledgementState === 1,
       verifiedAt: new Date(),
       lastChecked: new Date(),
       subscriptionExpiresAt: googleResponse.subscriptionExpiresAt || null,
@@ -318,9 +234,19 @@ export const verifyPurchase = async (verificationData) => {
         acknowledgementState: googleResponse.acknowledgementState,
         subscriptionState: googleResponse.subscriptionState || null
       }
-    });
-
-    await verification.save();
+    };
+    const verification = await PurchaseVerification.findOneAndUpdate(
+      { purchaseTokenHash: tokenHash }, { $set: record },
+      { new: true, upsert: true, runValidators: true }
+    );
+    if (!verification.isActive) {
+      const client = await getGooglePlayClient();
+      if (!client) throw new ExternalAPIError('Play unavailable', 'google_play');
+      await acknowledgeIfNeeded(client, packageName, productId, purchaseToken, productType, false);
+      verification.isActive = true;
+      verification.googleResponse.acknowledgementState = 1;
+      await verification.save();
+    }
 
     logger.info({
       verificationId: verification._id,
@@ -340,32 +266,17 @@ export const verifyPurchase = async (verificationData) => {
       expiresAt: verification.subscriptionExpiresAt || null
     };
   } catch (error) {
+    if (error instanceof InvalidPurchaseError) {
+      await PurchaseVerification.updateOne({ purchaseTokenHash: tokenHash, productId },
+        { $set: { isActive: false } }).catch(() => {});
+    }
     if (error instanceof FeatureDisabledError ||
         error instanceof InvalidPurchaseError ||
         error instanceof ExternalAPIError) {
       throw error;
     }
 
-    if (error.code === 11000) {
-      logger.warn({ tokenHash: tokenHash.substring(0, 8) }, 'Duplicate verification attempt');
-
-      const existingVerification = await PurchaseVerification.findActiveVerification(tokenHash);
-      if (existingVerification) {
-        return {
-          verified: true,
-          cached: true,
-          productId: existingVerification.productId,
-          productType: existingVerification.productType || productType,
-          purchaseDate: existingVerification.googleResponse?.purchaseTimeMillis
-            ? new Date(parseInt(existingVerification.googleResponse.purchaseTimeMillis, 10))
-            : existingVerification.verifiedAt,
-          isActive: existingVerification.isActive,
-          expiresAt: existingVerification.subscriptionExpiresAt || null
-        };
-      }
-    }
-
-    logger.error({ err: error }, 'Failed to verify purchase');
+    logger.error({ productId, code: error.code }, 'Failed to verify purchase');
     throw new DatabaseError('Failed to process purchase verification');
   }
 };
@@ -379,10 +290,13 @@ export const checkEntitlement = async (purchaseToken, productId = null) => {
   }
 
   try {
-    if (isDatabaseHealthy()) {
+    if (isDatabaseHealthy() && config.features.premiumVerificationEnabled && products.has(productId)) {
       const tokenHash = hashPurchaseToken(purchaseToken.trim());
       const record = await PurchaseVerification.findActiveVerification(tokenHash);
-      if (record) {
+      const age = Date.now() - new Date(record?.lastChecked).getTime();
+      if (record?.productId === productId && record.packageName === config.googlePlay.packageName &&
+          record.productType === products.get(productId) && record.googleResponse?.acknowledgementState === 1 &&
+          age >= 0 && age < 15 * 60 * 1000) {
         return { isPremium: true, productId: record.productId };
       }
 
