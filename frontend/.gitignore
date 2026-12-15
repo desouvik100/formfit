@@ -44,3 +44,8 @@ yarn-error.*
 
 # Local Firebase Android configuration
 /google-services*.json
+
+# Local release outputs and private Android credentials
+/play-captures/
+*.keystore
+*.aab

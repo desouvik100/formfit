@@ -75,6 +75,10 @@ test('merge and split preserve page order and reject failed writes', async () =>
   const merged = await engine.mergePdfDocuments(['101', '205']);
   assert.ok(merged.uri.startsWith("cache/"));
   assert.deepEqual(await widths(merged.uri), [101, 205]);
+  const info = await engine.inspectPdfDocument(merged.uri);
+  assert.equal(info.pageCount, 2);
+  assert.equal(info.pages[1].widthPt, 205);
+  await assert.rejects(engine.splitPdfDocument({ pdfUri: merged.uri, pageIndices: [1, 3] }), /Invalid page/);
   const split = await engine.splitPdfDocument({ pdfUri: merged.uri, pageIndices: [2] });
   assert.ok(split.uri.startsWith("cache/"));
   assert.deepEqual(await widths(split.uri), [205]);
@@ -695,4 +699,51 @@ test('Play testing produces a store bundle with live ads, checkout and public li
   for (const key of ['DOCSAHAYAK_LIVE_ADS', 'EXPO_PUBLIC_PLAY_CHECKOUT', 'EXPO_PUBLIC_PLAY_LISTED']) {
     assert.equal(profile.env[key], 'false');
   }
+});
+
+test('print layout respects portrait bounds, image order and sheet capacity', async () => {
+  const prints = [], edits = [], deleted = [];
+  const engine = await service('pdfEngine', {
+    'pdf-lib': { PDFDocument },
+    'react-native': { Image: { getSize: (_, done) => done(900, 3000) } },
+    'expo-image-manipulator': {
+      SaveFormat: { JPEG: 'jpg' },
+      manipulateAsync: async (uri, actions) => {
+        edits.push(actions);
+        return { uri: uri + '-optimized' };
+      },
+    },
+    'expo-file-system/legacy': {
+      EncodingType: { Base64: 'base64' },
+      readAsStringAsync: async uri => Buffer.from(uri).toString('base64'),
+      getInfoAsync: async () => ({ size: 500 }),
+    },
+    'expo-print': { printToFileAsync: async job => {
+      prints.push(job);
+      return { uri: 'output.pdf' };
+    } },
+    '../utils/fileUtils': {
+      deleteLocalFile: async uri => deleted.push(uri),
+      uint8ToBase64: String,
+    },
+    '../utils/unitConverter': { formatFileSize: String },
+  });
+  await assert.rejects(engine.convertImagesToPdf({}), /At least one/);
+  const output = await engine.convertImagesToPdf({
+    images: ['a', { uri: 'b', width: 800, height: 600 }], orientation: 'landscape',
+  });
+  assert.equal(output.pageCount, 2);
+  assert.equal(edits.length, 2);
+  assert.equal(edits[0][0].resize.height, 1650);
+  assert.equal(edits[1].length, 0);
+  assert.equal(deleted.length, 2);
+  assert.ok(prints[0].width > prints[0].height);
+  const positions = deleted.map(uri => prints[0].html.indexOf(Buffer.from(uri).toString('base64')));
+  assert.ok(positions[0] >= 0 && positions[1] > positions[0]);
+  const sheet = { photoUri: 'a', copies: 6, paperSize: '4x6' };
+  await engine.generatePassportPrintSheet(sheet);
+  assert.equal(prints[1].html.match(/class="tile"/g).length, 6);
+  assert.match(prints[1].html, /padding: 3mm/);
+  await assert.rejects(engine.generatePassportPrintSheet({ ...sheet, widthCm: 5.1, heightCm: 5.1 }), /do not fit/);
+  assert.equal(prints.length, 2);
 });

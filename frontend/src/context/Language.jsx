@@ -14,6 +14,7 @@ const labels = {
   'pdf-compress': ['Compress PDF', 'PDF ছোট করুন', 'PDF छोटा करें'],
   'pdf-merge': ['Merge PDFs', 'PDF জুড়ুন', 'PDF जोड़ें'],
   'pdf-split': ['Split PDF', 'PDF ভাগ করুন', 'PDF बाँटें'],
+  'pdf-to-jpg': ['PDF to JPG', 'পিডিএফ থেকে JPG', 'PDF से JPG'],
   'pdf-to-images': ['PDF to images', 'PDF থেকে ছবি', 'PDF से फ़ोटो'],
   'pdf-to-docx': ['PDF to Word', 'PDF থেকে Word', 'PDF से Word'],
   'docx-to-pdf': ['Word to PDF', 'Word থেকে PDF', 'Word से PDF'],

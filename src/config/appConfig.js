@@ -36,13 +36,13 @@ export const getAppConfig = () => {
     ads: {
       enabled: config.admob.enabled,
 
-      // PRIMARY STRATEGY: Non-interruptive post-export interstitials + Home banner + opt-in rewarded
-      strategy: 'post_export',
+      // Home banner and optional rewarded ads only.
+      strategy: 'optional_rewarded',
 
       adGated: {
         enabled: false,
         showBeforeFeatureUse: false,
-        allowFreeUsesPerDay: 50,
+        allowFreeUsesPerDay: FREE_TIER_LIMITS.dailyOperations,
         adType: 'interstitial',
       },
 
@@ -50,8 +50,8 @@ export const getAppConfig = () => {
       frequencyBased: {
         showOnLaunch: false,
         launchAdFrequency: 0,
-        showAfterOperation: true,
-        operationAdFrequency: 3,
+        showAfterOperation: false,
+        operationAdFrequency: 0,
         showInRecentDocuments: false
       },
 
@@ -82,7 +82,7 @@ export const getAppConfig = () => {
       placement: {
         allowDuringProcessing: false,
         showBeforeFeatureUse: false,
-        showAfterSuccessfulOperation: true,
+        showAfterSuccessfulOperation: false,
         showOnSettingsScreen: false,
         showOnHelpScreen: false,
         showInFeatureList: false
@@ -90,9 +90,9 @@ export const getAppConfig = () => {
 
       // Daily Limits for Free Users
       dailyLimits: {
-        enabled: true,
-        freeUsesWithoutAds: 3,
-        adsRequired: true,
+        enabled: false,
+        freeUsesWithoutAds: FREE_TIER_LIMITS.dailyOperations,
+        adsRequired: false,
         resetTime: '00:00'
       }
     },

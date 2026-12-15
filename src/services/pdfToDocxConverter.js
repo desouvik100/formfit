@@ -1,93 +1,53 @@
 /**
  * PDF-to-DOCX Converter Service
- * Uses pdf-lib for text extraction and basic DOCX generation
+ * Uses PDF.js for text extraction and basic DOCX generation
  * Note: Limited to text-based PDFs, no OCR support
  */
 
 import { PDFDocument } from 'pdf-lib';
 import fs from 'fs/promises';
 import { logger } from '../config/logger.js';
-import { Document, Paragraph, TextRun, Packer, HeadingLevel } from 'docx';
+import { Document, Paragraph, TextRun, Packer } from 'docx';
 
 // Conversion configuration defaults
 const MAX_PDF_SIZE_MB = 25;
 const MAX_PAGES = 50;
 
-/**
- * Extract text from PDF using pdf-lib
- */
 async function extractTextFromPdf(pdfPath, maxPages = MAX_PAGES) {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const bytes = await fs.readFile(pdfPath);
+  const task = getDocument({
+    data: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+    verbosity: 0,
+  });
   try {
-    const pdfBuffer = await fs.readFile(pdfPath);
-    const pdfDoc = await PDFDocument.load(pdfBuffer);
-
-    const pageCount = pdfDoc.getPageCount();
-
+    const pdf = await task.promise;
+    const pageCount = pdf.numPages;
     if (pageCount > maxPages) {
       throw new Error(`PDF has too many pages (${pageCount}). Maximum supported: ${maxPages} pages.`);
     }
-
-    logger.info(`Extracting text from ${pageCount} pages`);
-
-    const textContent = await extractTextWithPdfJs(pdfBuffer);
-
-    return {
-      text: textContent,
-      pageCount,
-      hasText: textContent.trim().length > 0
-    };
-  } catch (error) {
-    logger.error('PDF text extraction failed:', error);
-    throw new Error(`Failed to extract text from PDF: ${error.message}`);
-  }
-}
-
-/**
- * Extract text using pdf.js (pdfjs-dist)
- */
-async function extractTextWithPdfJs(pdfBuffer) {
-  try {
-    // Dynamic import to handle if library is not installed
-    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
-    
-    // Load PDF
-    const loadingTask = pdfjsLib.getDocument({
-      data: new Uint8Array(pdfBuffer),
-      verbosity: 0
-    });
-    
-    const pdf = await loadingTask.promise;
-    const numPages = pdf.numPages;
-    
-    let fullText = '';
-    
-    // Extract text from each page
-    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-      const page = await pdf.getPage(pageNum);
-      const textContent = await page.getTextContent();
-      
-      // Combine text items
-      const pageText = textContent.items
-        .map(item => item.str)
-        .join(' ');
-      
-      fullText += pageText + '\n\n';
+    const pages = [];
+    for (let i = 1; i <= pageCount; i++) {
+      const page = await pdf.getPage(i);
+      try {
+        const { items } = await page.getTextContent();
+        pages.push(items.map(item => (item.str || '') + (item.hasEOL ? '\n' : '')).join(''));
+      } finally {
+        page.cleanup();
+      }
     }
-    
-    return fullText.trim();
-    
-  } catch (error) {
-    logger.warn('pdfjs-dist not available, falling back to basic extraction:', error.message);
-    
-    // Fallback: Return error message for scanned PDFs
-    return '';
+    // Some shaped fonts include control codes that are invalid in Word XML.
+    const text = pages.join('\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').trim();
+    return { text, pageCount, hasText: text.length > 0 };
+  } finally {
+    await task.destroy();
   }
 }
 
 /**
  * Generate DOCX from extracted text
  */
-async function generateDocx(textContent, pageCount) {
+async function generateDocx(textContent) {
   try {
     // Split text into paragraphs
     const paragraphs = textContent
@@ -111,14 +71,7 @@ async function generateDocx(textContent, pageCount) {
             }
           }
         },
-        children: [
-          new Paragraph({
-            text: `Converted from PDF (${pageCount} pages)`,
-            heading: HeadingLevel.HEADING_2,
-            spacing: { after: 400 }
-          }),
-          ...paragraphs
-        ]
+        children: paragraphs
       }]
     });
 
@@ -166,7 +119,7 @@ export async function convertPdfToDocx(inputPath, outputPath, options = {}) {
     logger.info(`Extracted ${text.length} characters from ${pageCount} pages`);
 
     // Generate DOCX
-    const docxBuffer = await generateDocx(text, pageCount);
+    const docxBuffer = await generateDocx(text);
 
     // Write to output file
     await fs.writeFile(outputPath, docxBuffer);

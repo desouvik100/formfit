@@ -10,7 +10,10 @@ def withAnalytics = rootProject.file('app/google-services.json').isFile()
 android {
   sourceSets.main.java.srcDir(withAnalytics ? 'src/firebase/java' : 'src/offline/java')
   namespace 'com.souvikde.docsahayak.tools'
-  defaultConfig { minSdk 24 }
+  defaultConfig {
+    minSdk 24
+    consumerProguardFiles 'consumer-rules.pro'
+  }
 }
 
 dependencies {

@@ -8,6 +8,7 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     libreoffice-writer \
     libreoffice-common \
+    fonts-noto-core \
     fonts-dejavu \
     fonts-liberation \
     fonts-freefont-ttf \
@@ -28,11 +29,13 @@ COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts
 
 # Copy application code
-COPY . .
+COPY src ./src
+COPY website ./website
 
 # Create temporary directories for document conversion
 RUN mkdir -p temp/uploads temp/outputs && \
-    chmod -R 755 temp
+    chown -R node:node temp
+USER node
 
 # Expose port (Render and Railway will override this)
 EXPOSE 3005
