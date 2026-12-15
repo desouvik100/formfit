@@ -10,6 +10,7 @@ try {
   if (fs.existsSync(destination)) throw new Error('Move the previous unsigned bundle before rebuilding.');
   const profile = require('../eas.json').build['play-test'];
   Object.assign(process.env, profile.env, { CI: '1', EXPO_NO_DOTENV: '1', NODE_ENV: 'production' });
+  if (process.argv.includes('--offline-tools')) delete process.env.EXPO_PUBLIC_API_URL;
   const api = process.env.EXPO_PUBLIC_API_URL || '';
   if (!api) console.log('No API host configured. Word conversion tools will be hidden.');
   if (api && !/^https:\/\/[a-z0-9.-]+$/i.test(api)) throw new Error('Expected a plain HTTPS API origin.');

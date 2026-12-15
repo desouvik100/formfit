@@ -29,6 +29,7 @@
       },
       "env": {
         "DOCSAHAYAK_LIVE_ADS": "false",
+        "EXPO_PUBLIC_API_URL": "https://docsahayak-backend.onrender.com",
         "EXPO_PUBLIC_PLAY_CHECKOUT": "false",
         "EXPO_PUBLIC_PLAY_LISTED": "false"
       }

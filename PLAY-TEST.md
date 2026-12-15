@@ -1,6 +1,17 @@
 # DocSahayak Android testing
 
-## Free pilot
+## Current deployment
+
+The existing Render service is https://docsahayak-backend.onrender.com in Singapore. It was created manually from review/docsahayak-launch-prep with auto-deploy off. Do not create a duplicate. Check https://docsahayak-backend.onrender.com/api/v1/health before testing. Use synthetic documents only while testing. After merging, switch this service to main before deleting the review branch. Keep MONGODB_URI only in Render. Never commit its value or put it in an Expo environment variable.
+
+To connect a development build, use the following commands in PowerShell from frontend and reload the app.
+
+```powershell
+$env:EXPO_PUBLIC_API_URL = 'https://docsahayak-backend.onrender.com'
+npx.cmd expo start --dev-client --clear
+```
+
+## Free pilot setup for a fresh installation
 
 Keep the Firebase site at https://docsahayak-78d8a.web.app. No new domain is needed. This setup is for small-scale testing. The free server sleeps after inactivity, so allow time for the first Word conversion. Local photo and PDF tools can run without the server.
 
@@ -22,7 +33,7 @@ Set-Location frontend
 node --experimental-vm-modules --test checks/release.cjs
 ```
 
-The checks need installed packages. Use npm.cmd ci if dependencies are missing. Keep your Android Firebase file at frontend/google-services.json. The local builder uses a temporary copy with fresh dependencies and Android files. It leaves your working Android project untouched. With a verified backend, set EXPO_PUBLIC_API_URL in the current shell to the HTTPS service origin without a trailing slash or API path. Leave it unset for an offline test build. The builder deliberately ignores .env files.
+The checks need installed packages. Use npm.cmd ci if dependencies are missing. Keep your Android Firebase file at frontend/google-services.json. The local builder uses a temporary copy with fresh dependencies and Android files. It leaves your working Android project untouched. The play-test profile uses the DocSahayak Render API. For a build without online tools, run node scripts/play-bundle.cjs --offline-tools instead. The builder deliberately ignores .env files.
 
 ```powershell
 node scripts/play-bundle.cjs
