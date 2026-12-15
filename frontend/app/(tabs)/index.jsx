@@ -186,7 +186,6 @@ export default function HomeScreen() {
     refreshRecentFiles,
     removeRecentFile,
     autoDeletePolicy,
-    storageStats, autoDownload,
   } = useStorage();
   const { isPremium } = usePremium();
   const router = useRouter();
@@ -204,7 +203,7 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFileAction, setSelectedFileAction] = useState(null);
   const [previewImageItem, setPreviewImageItem] = useState(null);
-  const [infoSheetType, setInfoSheetType] = useState(null); // 'pro' | 'docs' | null
+  const [showProSheet, setShowProSheet] = useState(false);
 
   const proShimmer = useRef(new Animated.Value(0)).current;
   const proAura = useRef(new Animated.Value(0)).current;
@@ -389,7 +388,7 @@ export default function HomeScreen() {
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={[styles.brandTitle, { color: theme.text }]}>DocSahayak</Text>
             {isPremium && (
               <TouchableOpacity
-                onPress={() => setInfoSheetType('pro')}
+                onPress={() => setShowProSheet(true)}
                 activeOpacity={0.85}
                 style={styles.inlineProTag}
               >
@@ -417,18 +416,9 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.headerRightActions}>
-            <TouchableOpacity
-              onPress={() => setInfoSheetType('docs')}
-              style={[styles.docsPillBtn, { backgroundColor: theme.surface }, shadows.subtle]}
-              activeOpacity={0.78}
-            >
-              <Ionicons name="folder-open-outline" size={15} color={theme.primary} />
-              <Text style={[styles.docsPillText, { color: theme.text }]}>Files</Text>
-            </TouchableOpacity>
-
             {!isPremium && (
               <TouchableOpacity
-                onPress={() => setInfoSheetType('pro')}
+                onPress={() => setShowProSheet(true)}
                 style={[styles.headerProBtn, { backgroundColor: '#171541' }, shadows.subtle]}
                 activeOpacity={0.82}
               >
@@ -746,77 +736,40 @@ export default function HomeScreen() {
       </ScrollView>
 
       {/* ================================================================= */}
-      {/* PRO / DOCS BADGE EXPLANATION SHEET */}
+      {/* PRO BADGE EXPLANATION SHEET */}
       {/* ================================================================= */}
-      {infoSheetType && (
+      {showProSheet && (
         <Modal
           visible={true}
           transparent
           animationType="fade"
-          onRequestClose={() => setInfoSheetType(null)}
+          onRequestClose={() => setShowProSheet(false)}
         >
           <TouchableOpacity
             style={styles.modalBackdrop}
             activeOpacity={1}
-            onPress={() => setInfoSheetType(null)}
+            onPress={() => setShowProSheet(false)}
           >
             <View style={[styles.sheetContainer, { backgroundColor: theme.surface }]}>
               <View style={styles.sheetHandle} />
 
-              {infoSheetType === 'pro' ? (
-                <>
-                  <Text style={[styles.infoModalTitle, { color: theme.text }]}>
-                    {isPremium ? 'DocSahayak Pro active' : 'What DocSahayak Pro includes'}
-                  </Text>
-                  <Text style={[styles.infoModalDesc, { color: theme.textSecondary }]}>
-                    Ad-free workspace and 600 DPI photo export.
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setInfoSheetType(null);
-                      router.push('/premium');
-                    }}
-                    style={[styles.infoModalPrimaryBtn, { backgroundColor: theme.primary }]}
-                  >
-                    <Text style={styles.infoModalPrimaryBtnText}>
-                      {isPremium ? 'View membership' : 'About Pro'}
-                    </Text>
-                  </TouchableOpacity>
-                </>
-              ) : (
-                <>
-                  <Text style={[styles.infoModalTitle, { color: theme.text }]}>
-                    My files ({recentFiles.length})
-                  </Text>
-                  <Text style={[styles.infoModalDesc, { color: theme.textSecondary }]}>
-                    DocSahayak keeps a copy of your exports ({storageStats.totalFormatted || '0 B'} used).{'\n'}
-                     {autoDownload ? 'New exports also go to Downloads/DocSahayak.' : 'New exports stay in the app.'}{'\n'}
-                    Auto-delete for app copies only · {retentionLabel}.
-                  </Text>
-                  <View style={styles.infoModalBtnRow}>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setInfoSheetType(null);
-                        router.push('/(tabs)/files');
-                      }}
-                      style={[styles.infoModalPrimaryBtn, { flex: 1, backgroundColor: theme.primary }]}
-                    >
-                      <Text style={styles.infoModalPrimaryBtnText}>My files</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setInfoSheetType(null);
-                        router.push('/(tabs)/settings');
-                      }}
-                      style={[styles.infoModalSecondaryBtn, { backgroundColor: theme.surfaceSubtle }]}
-                    >
-                      <Text style={[styles.infoModalSecondaryBtnText, { color: theme.text }]}>
-                        Auto-delete
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </>
-              )}
+              <Text style={[styles.infoModalTitle, { color: theme.text }]}>
+                {isPremium ? 'DocSahayak Pro active' : 'What DocSahayak Pro includes'}
+              </Text>
+              <Text style={[styles.infoModalDesc, { color: theme.textSecondary }]}>
+                Ad-free workspace and 600 DPI photo export.
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setShowProSheet(false);
+                  router.push('/premium');
+                }}
+                style={[styles.infoModalPrimaryBtn, { backgroundColor: theme.primary }]}
+              >
+                <Text style={styles.infoModalPrimaryBtnText}>
+                  {isPremium ? 'View membership' : 'About Pro'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </TouchableOpacity>
         </Modal>
@@ -1091,27 +1044,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
   },
-  docsPillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 11,
-    height: 36,
-    borderRadius: 12,
-    gap: 5,
-  },
-  docsPillText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  docsCountBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 9,
-  },
-  docsCountText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-  },
   headerProBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1385,10 +1317,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginBottom: 18,
   },
-  infoModalBtnRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
   infoModalPrimaryBtn: {
     height: 46,
     borderRadius: 12,
@@ -1398,17 +1326,6 @@ const styles = StyleSheet.create({
   infoModalPrimaryBtnText: {
     color: '#FFFFFF',
     fontSize: 14,
-    fontWeight: '700',
-  },
-  infoModalSecondaryBtn: {
-    paddingHorizontal: 16,
-    height: 46,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  infoModalSecondaryBtnText: {
-    fontSize: 13.5,
     fontWeight: '700',
   },
   sheetHeader: {
