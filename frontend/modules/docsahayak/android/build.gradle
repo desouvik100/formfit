@@ -15,7 +15,8 @@ android {
 
 dependencies {
   if (withAnalytics) {
-    implementation platform('com.google.firebase:firebase-bom:35.2.0')
+    // Expo uses Kotlin 2.2.10. BoM 35.2.0 pulls Measurement 24 with Kotlin 2.4 metadata.
+    implementation platform('com.google.firebase:firebase-bom:34.10.0')
     implementation 'com.google.firebase:firebase-analytics'
   }
   implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
