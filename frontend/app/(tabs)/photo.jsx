@@ -1337,30 +1337,13 @@ export default function PhotoStudioScreen() {
               </View>
             )}
 
-            {/* Optional video */}
-            {!isPremium && (video || has600DpiSessionPass) && (
-              <TouchableOpacity
-                onPress={handleWatchRewardedFor600Dpi}
-                disabled={watching || has600DpiSessionPass}
-                activeOpacity={0.8}
-                style={[styles.rewardRowBtn, { backgroundColor: theme.surfaceSubtle, marginTop: 6 }]}
-              >
-                <Ionicons
-                  name={has600DpiSessionPass ? 'checkmark-circle' : 'play-circle-outline'}
-                  size={16}
-                  color={has600DpiSessionPass ? theme.success : pillActiveText}
-                />
-                <Text
-                  style={[
-                    styles.rewardRowText,
-                    { color: has600DpiSessionPass ? theme.success : pillActiveText },
-                  ]}
-                >
-                  {has600DpiSessionPass
-                    ? '600 DPI unlocked for this session'
-                    : watching ? 'Loading video…' : 'Watch for 600 DPI this session + 1 hour ad-free'}
+            {!isPremium && has600DpiSessionPass && (
+              <View style={[styles.rewardRowBtn, { backgroundColor: theme.surfaceSubtle, marginTop: 6 }]}>
+                <Ionicons name="checkmark-circle" size={16} color={theme.success} />
+                <Text style={[styles.rewardRowText, { color: theme.success }]}>
+                  600 DPI unlocked for this session
                 </Text>
-              </TouchableOpacity>
+              </View>
             )}
           </View>
         )}

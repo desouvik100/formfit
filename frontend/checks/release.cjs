@@ -113,8 +113,9 @@ test('only an earned reward starts the pass, and premium suppresses requests', a
   let allowed = false,
     earn = false,
     starts = 0;
+  let deferred, shows = 0;
   const ads = await service('adService', {
-    'react-native': { Platform: { OS: 'android' } },
+    'react-native': { AppState: { currentState: 'active' }, Platform: { OS: 'android' } },
     'expo-constants': { default: {} },
     '@react-native-async-storage/async-storage': {
       default: { getItem: async () => null, setItem: async () => {} },
@@ -140,9 +141,11 @@ test('only an earned reward starts the pass, and premium suppresses requests', a
               return () => delete events[key];
             },
             load() {
-              events.load();
+              if (deferred) deferred = events.load;
+              else events.load();
             },
             async show() {
+              shows++;
               if (earn) events.earn();
               events.close();
             },
@@ -158,6 +161,23 @@ test('only an earned reward starts the pass, and premium suppresses requests', a
   allowed = true;
   await ads.setFreeTier(true);
   assert.equal(ads.getBanner().id, 'banner');
+  for (const path of ['/photo', '/pdf', '/studio/pdf-merge', '/studio/toolbox']) {
+    assert.equal(ads.canOfferToolAd(path, false, false), true);
+    assert.equal(ads.canOfferToolAd(path, true, false), false);
+    assert.equal(ads.canOfferToolAd(path, false, true), false);
+  }
+  for (const path of ['/', '/settings', '/files', '/premium', '/feedback', '/policies']) {
+    assert.equal(ads.canOfferToolAd(path, false, false), false);
+  }
+  assert.equal(shows, 0);
+  deferred = true;
+  const controller = new AbortController();
+  const pending = ads.showRewardedAd(controller.signal);
+  controller.abort();
+  assert.equal((await pending).cancelled, true);
+  await deferred();
+  assert.equal(shows, 0);
+  deferred = null;
   assert.equal((await ads.showRewardedAd()).rewarded, false);
   assert.equal(ads.getTempAdFreeRemainingMinutes(), 0);
   earn = true;
@@ -165,6 +185,9 @@ test('only an earned reward starts the pass, and premium suppresses requests', a
   assert.equal(ads.hasSessionFeatureUnlock('dpi_600'), true);
   assert.equal(ads.getBanner(), null);
   assert.equal(ads.getTempAdFreeRemainingMinutes(), 60);
+  assert.equal(ads.canOfferToolAd('/photo', false, false), false);
+  assert.equal((await ads.showRewardedAd()).unavailable, true);
+  assert.equal(shows, 2);
   await ads.setFreeTier(false);
   assert.equal(ads.hasRewardedAds(), false);
 });
