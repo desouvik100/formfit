@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from 'expo';
 import { clearOldCache } from '../../src/services/localStorage';
 import { formatFileSize } from '../../src/utils/unitConverter';
 import React, { useState, useCallback, useEffect } from 'react';
@@ -16,6 +17,7 @@ import { version, published, rateApp, shareApp } from '../../src/services/suppor
 import { getTempAdFreeRemainingMinutes, showRewardedAd, subscribeAdState,
   hasRewardedAds, needsPrivacyOptions, openAdPrivacy } from '../../src/services/adService';
 
+const tools = requireOptionalNativeModule('DocSahayakTools');
 const modes = [{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
 
 function Group({ label, children }) {
@@ -68,6 +70,10 @@ export default function SettingsScreen() {
     autoDownload, changeDownloads } = useStorage();
   const router = useRouter();
   const [section, setSection] = useState('');
+  const [analytics, setAnalytics] = useState(null);
+  useEffect(() => {
+    if (tools?.analyticsEnabled) tools.analyticsEnabled().then(setAnalytics).catch(() => {});
+  }, []);
   const [diagnostics, setDiagnostics] = useState(false);
   const [watching, setWatching] = useState(false);
   const [ads, setAds] = useState({});
@@ -142,6 +148,9 @@ export default function SettingsScreen() {
             Alert.alert(bytes ? formatFileSize(bytes) + ' freed' : 'No old temporary files');
           } catch { Alert.alert('Could not finish cleanup', 'Try again later.'); }
         }} />
+        {analytics !== null && <Row icon="bar-chart-outline" title="Share app analytics"
+          note="Send app activity and device information to Google Analytics for Firebase. Documents and file names stay out of analytics."
+          value={analytics} change={next => tools.setAnalyticsEnabled(next).then(() => setAnalytics(next)).catch(error)} />}
         {!!BACKEND_URL && <Row icon="pulse-outline"  title="Share diagnostics"
           note="Usage and errors only. No documents or file names." value={diagnostics}
           change={next => setUsageEnabled(next).then(() => setDiagnostics(next)).catch(error)} />}

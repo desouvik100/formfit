@@ -169,7 +169,14 @@ test('only an earned reward starts the pass, and premium suppresses requests', a
   assert.equal(ads.hasRewardedAds(), false);
 });
 
-test('production configuration rejects missing and sample publisher IDs', () => {
+test('production configuration rejects missing and sample publisher IDs', t => {
+  for (const key of ['DOCSAHAYAK_LIVE_ADS', 'ADMOB_ANDROID_APP_ID']) {
+    const value = process.env[key];
+    t.after(() => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
   const configure = require('../app.config.js');
   const config = require('../app.json').expo;
   process.env.DOCSAHAYAK_LIVE_ADS = 'false';
@@ -592,5 +599,35 @@ test('DocSahayak release identity matches Expo, Android tools and Play products'
     for (const plan of ['monthly', 'yearly']) {
       assert.ok(source.includes('docsahayak_premium_' + plan), file + ' missing ' + plan);
     }
+  }
+});
+
+test('Firebase prebuild accepts only the DocSahayak Android client', () => {
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ds-config-'));
+  const file = path.join(dir, 'fixture.json');
+  const original = process.env.GOOGLE_SERVICES_JSON;
+  const live = process.env.DOCSAHAYAK_LIVE_ADS;
+  const configure = () => require('../app.config.js')({ config: structuredClone(require('../app.json').expo) });
+  const save = (project, pkg) => fs.writeFileSync(file, JSON.stringify({
+    project_info: { project_id: project },
+    client: [{ client_info: { mobilesdk_app_id: 'example', android_client_info: { package_name: pkg } },
+      api_key: [{ current_key: 'fixture' }] }],
+  }));
+  try {
+    process.env.DOCSAHAYAK_LIVE_ADS = 'false';
+    process.env.GOOGLE_SERVICES_JSON = file;
+    save('wrong', 'com.souvikde.docsahayak');
+    assert.throws(configure, /Download google-services/);
+    save('docsahayak-78d8a', 'wrong');
+    assert.throws(configure, /Download google-services/);
+    save('docsahayak-78d8a', 'com.souvikde.docsahayak');
+    assert.equal(configure().android.googleServicesFile, file);
+  } finally {
+    if (live === undefined) delete process.env.DOCSAHAYAK_LIVE_ADS;
+    else process.env.DOCSAHAYAK_LIVE_ADS = live;
+    if (original === undefined) delete process.env.GOOGLE_SERVICES_JSON;
+    else process.env.GOOGLE_SERVICES_JSON = original;
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

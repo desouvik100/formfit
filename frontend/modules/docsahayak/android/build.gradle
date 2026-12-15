@@ -5,12 +5,19 @@ plugins {
 
 group = 'com.souvikde.docsahayak.tools'
 version = '1.0.0'
+// Expo copies the validated config during Android prebuild.
+def withAnalytics = rootProject.file('app/google-services.json').isFile()
 android {
+  sourceSets.main.java.srcDir(withAnalytics ? 'src/firebase/java' : 'src/offline/java')
   namespace 'com.souvikde.docsahayak.tools'
   defaultConfig { minSdk 24 }
 }
 
 dependencies {
+  if (withAnalytics) {
+    implementation platform('com.google.firebase:firebase-bom:35.2.0')
+    implementation 'com.google.firebase:firebase-analytics'
+  }
   implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
   implementation 'com.google.mlkit:text-recognition:16.0.1'
   implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'

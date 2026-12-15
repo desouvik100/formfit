@@ -53,6 +53,7 @@ class DocSahayakToolsModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("DocSahayakTools")
+    registerAnalytics { context.applicationContext }
 
     AsyncFunction("publishDownload") { source: String, name: String ->
       require(Build.VERSION.SDK_INT >= 29)
