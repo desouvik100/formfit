@@ -1,7 +1,8 @@
+import { verifyWithRetry } from './purchaseRecovery';
+import { usableEntitlement } from '../utils/entitlements';
 /**
  * FormFit Backend API Client
  * Configured per FRONTEND_INTEGRATION.md & API_CONTRACT.md
- * Supports both Real Device WiFi IP (192.168.2.78:3005) and Android Emulator (10.0.2.2:3005)
  */
 
 import { Platform } from 'react-native';
@@ -138,7 +139,7 @@ const getEntitlementHeaders = async () => {
     const raw = await AsyncStorage.getItem('@formfit_premium_status');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.isPremium && parsed?.purchaseToken && !parsed?.simulated) {
+      if (usableEntitlement(parsed)) {
         return {
           'X-Purchase-Token': parsed.purchaseToken,
           ...(parsed.productId ? { 'X-Product-Id': parsed.productId } : {}),
@@ -158,6 +159,7 @@ export const verifyPremiumPurchase = async ({
   productId = 'formfit_premium_lifetime',
   productType = 'inapp',
 }) => {
+  if (!BACKEND_URL) throw new Error('Verification service unavailable.');
   const payload = {
     purchaseToken,
     productId,
@@ -165,38 +167,9 @@ export const verifyPremiumPurchase = async ({
     productType,
   };
 
-  try {
-    const res = await fetchWithTimeout(
-      API_ENDPOINTS.PREMIUM_VERIFY,
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      },
-      8000
-    );
-
-    const json = await res.json();
-
-    if (!res.ok) {
-      if (res.status === 400) {
-        throw new Error(json.message || 'Invalid purchase token or purchase has been refunded.');
-      }
-      if (res.status === 403) {
-        throw new Error('Premium verification is currently disabled by server policy.');
-      }
-      if (res.status === 502) {
-        throw new Error('Google Play service unavailable. Please retry verification shortly.');
-      }
-      throw new Error(json.message || 'Verification failed.');
-    }
-
-    return json;
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      throw new Error('Verification timed out. Check your connection.');
-    }
-    throw err;
-  }
+  return verifyWithRetry(async () => fetchWithTimeout(API_ENDPOINTS.PREMIUM_VERIFY, {
+    method: 'POST', body: JSON.stringify(payload),
+  }, 45000));
 };
 
 /**
@@ -219,6 +192,7 @@ const uploadDocumentMultipart = async ({
   defaultExt = '.pdf',
   headers = {},
 }) => {
+  if (!BACKEND_URL) throw new Error('Online conversion unavailable.');
   const lowerName = (fileName || '').toLowerCase();
   const extMatch = lowerName.match(/\.(pdf|docx|doc)$/);
   const ext = extMatch ? `.${extMatch[1]}` : defaultExt;
@@ -264,6 +238,9 @@ const uploadDocumentMultipart = async ({
         json: parsed,
       };
     } catch (uploadErr) {
+      // A network failure can happen after the server has created a job.
+      // Only switch transports if no native upload implementation was present.
+      if (typeof FileSystem.uploadAsync === 'function') throw uploadErr;
       // Secondary upload transport via FormData + fetch
       const formData = new FormData();
       formData.append('file', {
@@ -325,7 +302,7 @@ export const convertPdfToDocxApi = async ({
 
     if (!ok) {
       if (status === 429) {
-        throw new Error('Rate limit exceeded. Free tier: 3 conversions per hour. Upgrade to Premium for 10/hour.');
+        throw new Error('Rate limit exceeded. Please try again later.');
       }
       if (uploadJson.code === 'FILE_TOO_LARGE') {
         throw new Error(uploadJson.message || 'File size exceeds limit (25MB free, 100MB premium).');
@@ -421,7 +398,7 @@ export const convertDocxToPdfApi = async ({
 
     if (!ok) {
       if (status === 429) {
-        throw new Error('Rate limit exceeded. Free tier: 3 conversions per hour. Upgrade to Premium for 10/hour.');
+        throw new Error('Rate limit exceeded. Please try again later.');
       }
       if (uploadJson.code === 'FILE_TOO_LARGE') {
         throw new Error(uploadJson.message || 'File size exceeds limit (25MB free, 100MB premium).');
@@ -490,13 +467,14 @@ const pollConversionJob = async (jobId, statusUrl, onProgress = null) => {
   const maxAttempts = 60; // 60 attempts * 2 seconds = 2 minutes max
   let attempts = 0;
 
-  while (attempts < maxAttempts) {
+  const deadline = Date.now()+120000;
+  while (attempts < maxAttempts && Date.now()<deadline) {
     attempts++;
 
     try {
-      const statusRes = await fetch(`${BACKEND_URL}${statusUrl}`, {
+      const statusRes = await fetchWithTimeout(`${BACKEND_URL}${statusUrl}`, {
         headers: { 'Accept': 'application/json' },
-      });
+      }, Math.min(10000,deadline-Date.now()));
 
       const statusJson = await statusRes.json();
 

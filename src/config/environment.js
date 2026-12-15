@@ -155,8 +155,8 @@ export const config = {
     name: env.APP_NAME,
     minVersion: env.MIN_APP_VERSION,
     latestVersion: env.LATEST_APP_VERSION,
-    privacyPolicyUrl: env.PRIVACY_POLICY_URL || 'https://formfit.app/privacy',
-    termsUrl: env.TERMS_URL || 'https://formfit.app/terms'
+    privacyPolicyUrl: env.PRIVACY_POLICY_URL || '/privacy',
+    termsUrl: env.TERMS_URL || '/terms'
   },
 
   isDevelopment: env.NODE_ENV === 'development',

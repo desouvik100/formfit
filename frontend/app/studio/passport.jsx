@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import React, { useRef, useState } from 'react';
 import {
   View,
@@ -13,7 +14,6 @@ import { useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
-import { usePremium } from '../../src/context/PremiumContext';
 import {
   pickImageFromGallery,
   captureImageWithCamera,
@@ -21,7 +21,6 @@ import {
 } from '../../src/services/imageProcessor';
 import { generatePassportPrintSheet } from '../../src/services/pdfEngine';
 import { saveExportedFile, shareFile } from '../../src/utils/fileUtils';
-import { trackOperation, showRewardedAd } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
 import Button from '../../src/components/common/Button';
@@ -110,8 +109,7 @@ const PASSPORT_PRESETS = [
 
 export default function PassportStudioScreen() {
   const { theme, isDark } = useTheme();
-  const { addRecentFile } = useStorage();
-  const { isPremium } = usePremium();
+  const { addRecentFile, autoDownload } = useStorage();
   const router = useRouter();
   const bridgeRef = useRef(null);
 
@@ -198,7 +196,8 @@ export default function PassportStudioScreen() {
           'pdf'
         );
 
-        await addRecentFile({
+        const entry = await addRecentFile({
+          shareOnly: doShare,
           fileName: saved.fileName,
           uri: saved.uri,
           tool: 'passport',
@@ -211,25 +210,7 @@ export default function PassportStudioScreen() {
         if (doShare) {
           await shareFile(saved.uri, 'application/pdf', 'Share Passport Photo Sheet');
         } else {
-          Alert.alert(
-            'Print Sheet Saved',
-            `Single-page ${effectivePaper} sheet with ${printCopies} cut-guided photos saved (${saved.sizeFormatted}).`,
-            [
-              {
-                text: 'View Sheet PDF',
-                onPress: () =>
-                  router.push({
-                    pathname: '/studio/pdf-viewer',
-                    params: { uri: saved.uri, name: saved.fileName },
-                  }),
-              },
-              {
-                text: 'Share / Print',
-                onPress: () => shareFile(saved.uri, 'application/pdf', 'Save or Share Sheet'),
-              },
-              { text: 'Done', style: 'cancel' },
-            ]
-          );
+          showSaved(entry, router);
         }
       } else {
         const saved = await saveExportedFile(
@@ -238,7 +219,8 @@ export default function PassportStudioScreen() {
           'jpg'
         );
 
-        await addRecentFile({
+        const entry = await addRecentFile({
+          shareOnly: doShare,
           fileName: saved.fileName,
           uri: saved.uri,
           tool: 'passport',
@@ -252,36 +234,11 @@ export default function PassportStudioScreen() {
         if (doShare) {
           await shareFile(saved.uri, 'image/jpeg', 'Share Passport Photo');
         } else {
-          Alert.alert(
-            'Photo Saved',
-            `Standard ${selectedPreset.widthCm}×${selectedPreset.heightCm} cm photo saved (${saved.sizeFormatted}). Available in My Files.`,
-            [
-              {
-                text: 'Save to Downloads / Share',
-                onPress: () => shareFile(saved.uri, 'image/jpeg', 'Save or Share Photo'),
-              },
-              {
-                text: 'View in My Files',
-                onPress: () => router.push('/(tabs)/files'),
-              },
-              { text: 'Done', style: 'cancel' },
-            ]
-          );
+          showSaved(entry, router);
         }
       }
 
-      const op = await trackOperation(null, 'passport_photo');
-      if (op?.limitExceeded && !isPremium) {
-        Alert.alert(
-          'Daily Free Limit Reached',
-          'Watch a short video ad for 1 hour unlimited exports or upgrade to FormFit Pro.',
-          [
-            { text: 'OK', style: 'cancel' },
-            { text: 'Watch Ad', onPress: () => showRewardedAd() },
-            { text: 'Go Pro', onPress: () => router.push('/premium') },
-          ]
-        );
-      }
+
     } catch (err) {
       Alert.alert('Save Failed', err.message);
     }
@@ -754,7 +711,7 @@ export default function PassportStudioScreen() {
                     style={[styles.exportMainBtn, { backgroundColor: theme.primary }]}
                   >
                     <Ionicons name="download-outline" size={18} color="#FFFFFF" />
-                    <Text style={styles.exportMainBtnText}>Save to Storage</Text>
+                    <Text style={styles.exportMainBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

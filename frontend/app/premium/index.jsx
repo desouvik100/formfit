@@ -1,349 +1,108 @@
-/**
- * Premium Upgrade Screen
- * Encourage users to upgrade to premium
- */
+import React from 'react';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import Header from '../../src/components/common/Header';
+import { useTheme } from '../../src/context/ThemeContext';
+import { usePremium } from '../../src/context/PremiumContext';
+import { BACKEND_URL } from '../../src/config/api';
+import { openLink, subscriptionsUrl } from '../../src/services/support';
 
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-} from 'react-native';
-import { router } from 'expo-router';
-// import { LinearGradient } from 'expo-linear-gradient'; // TODO: Install expo-linear-gradient
+const features = [
+  ['Photo and signature tools', 'Yes', 'Yes'],
+  ['PDF editing and downloads', 'Yes', 'Yes'],
+  ['Ad-free workspace', 'Pass¹', 'Always'],
+  ['600 DPI photo export', 'Pass¹', 'Always'],
+  ...(BACKEND_URL ? [['Word conversion upload', '25 MB', '100 MB']] : []),
+];
+const restoreMessages = {
+  restored: 'Pro is active on this device.',
+  empty: 'No purchases found. Check that Google Play is using the account you paid with.',
+  pending: 'Payment is pending. Wait for Google Play to confirm, then restore again.',
+  unverified: 'We could not verify your plan. Check the subscription in Google Play before paying again.',
+  unavailable: 'Check your internet connection and Google Play account, then try again.',
+};
 
 export default function PremiumScreen() {
-  const [selectedPlan, setSelectedPlan] = useState('monthly');
-  const [loading, setLoading] = useState(false);
-
-  const plans = {
-    monthly: {
-      price: '$2.99',
-      period: '/month',
-      savings: null,
-      productId: 'premium_monthly',
-    },
-    annual: {
-      price: '$24.99',
-      period: '/year',
-      savings: 'Save 30%',
-      productId: 'premium_annual',
-    },
-  };
-
-  const features = [
-    { icon: '⚡', text: 'Unlimited conversions', free: '3/hour', premium: 'Unlimited' },
-    { icon: '📦', text: 'File size limit', free: '25MB', premium: '100MB' },
-    { icon: '🚫', text: 'Ads', free: 'Yes', premium: 'No ads' },
-    { icon: '🔤', text: 'OCR operations', free: '5/day', premium: '50/day' },
-    { icon: '📄', text: 'PDF operations', free: 'Basic', premium: 'All features' },
-    { icon: '🎨', text: 'Templates', free: '5 basic', premium: '50+ premium' },
-    { icon: '☁️', text: 'Cloud storage', free: '100MB', premium: '5GB' },
-    { icon: '⚙️', text: 'Batch processing', free: '2 files', premium: '10 files' },
-    { icon: '🎯', text: 'Priority support', free: '❌', premium: '✅' },
-  ];
-
-  const handlePurchase = async () => {
-    setLoading(true);
-
-    try {
-      // TODO: Implement actual in-app purchase logic
-      // For now, just simulate
-      Alert.alert(
-        'Purchase Successful!',
-        'Welcome to FormFit Premium! All features unlocked.',
-        [
-          {
-            text: 'OK',
-            onPress: () => router.back(),
-          },
-        ]
-      );
-    } catch (error) {
-      Alert.alert('Purchase Failed', error.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <ScrollView style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, styles.headerGradient]}>
-        <Text style={styles.headerIcon}>👑</Text>
-        <Text style={styles.headerTitle}>Upgrade to Premium</Text>
-        <Text style={styles.headerSubtitle}>
-          Unlock all features and enjoy ad-free experience
-        </Text>
-      </LinearGradient>
-
-      {/* Plan Selection */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Choose Your Plan</Text>
-
-        <View style={styles.planButtons}>
-          <TouchableOpacity
-            style={[
-              styles.planButton,
-              selectedPlan === 'monthly' && styles.planButtonSelected,
-            ]}
-            onPress={() => setSelectedPlan('monthly')}
-          >
-            <Text style={styles.planPrice}>{plans.monthly.price}</Text>
-            <Text style={styles.planPeriod}>{plans.monthly.period}</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.planButton,
-              selectedPlan === 'annual' && styles.planButtonSelected,
-            ]}
-            onPress={() => setSelectedPlan('annual')}
-          >
-            {plans.annual.savings && (
-              <View style={styles.savingsBadge}>
-                <Text style={styles.savingsText}>{plans.annual.savings}</Text>
-              </View>
-            )}
-            <Text style={styles.planPrice}>{plans.annual.price}</Text>
-            <Text style={styles.planPeriod}>{plans.annual.period}</Text>
-            <Text style={styles.planNote}>Just $2.08/month</Text>
-          </TouchableOpacity>
-        </View>
+  const { theme } = useTheme();
+  const router = useRouter();
+  const { status, isPremium, isLoading, busy, planLabel, catalog, restorePurchases, purchasePlan,
+    canVerify, checkout, productType, expiresAt, refreshCatalog } = usePremium();
+  const ink = { color: theme.text };
+  const note = [s.note, { color: theme.textSecondary }];
+  const link = [s.link, { color: theme.badgeText }];
+  async function buy(plan) {
+    try { if (await purchasePlan(plan)) Alert.alert('Welcome to Pro', 'Your purchase is verified.'); }
+    catch (err) { Alert.alert('Google Play', err.message); }
+  }
+  async function restore() {
+    const result = await restorePurchases();
+    Alert.alert('Restore purchases', restoreMessages[result]);
+  }
+  return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+    <Header showBack title="Membership" />
+    <ScrollView contentContainerStyle={s.content}>
+      <View style={s.hero}>
+        <Ionicons name="sparkles" size={25} color="#BDF5DC" />
+        <Text style={s.title}>{isLoading ? 'Checking plan…' : isPremium ? 'FormFit Pro · ' + planLabel : 'You’re on Free'}</Text>
+        <Text style={s.subtitle}>{isPremium ? expiresAt ? 'Access through ' + new Date(expiresAt).toLocaleDateString()
+          : 'Lifetime access' : 'Keep the tools you use every day. Choose Pro for ad-free editing and 600 DPI photos.'}</Text>
       </View>
-
-      {/* Features Comparison */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>What You Get</Text>
-
-        {features.map((feature, index) => (
-          <View key={index} style={styles.featureRow}>
-            <View style={styles.featureLeft}>
-              <Text style={styles.featureIcon}>{feature.icon}</Text>
-              <Text style={styles.featureText}>{feature.text}</Text>
-            </View>
-            <View style={styles.featureComparison}>
-              <View style={styles.featureColumn}>
-                <Text style={styles.featureLabel}>Free</Text>
-                <Text style={styles.featureValue}>{feature.free}</Text>
-              </View>
-              <View style={styles.featureColumn}>
-                <Text style={[styles.featureLabel, styles.premiumLabel]}>Premium</Text>
-                <Text style={[styles.featureValue, styles.premiumValue]}>{feature.premium}</Text>
-              </View>
-            </View>
-          </View>
-        ))}
-      </View>
-
-      {/* CTA Button */}
-      <TouchableOpacity
-        style={[styles.ctaButton, loading && styles.ctaButtonDisabled]}
-        onPress={handlePurchase}
-        disabled={loading}
-      >
-        <View style={[styles.ctaGradient, styles.ctaGradientBg]}>
-          <Text style={styles.ctaText}>
-            {loading ? 'Processing...' : `Upgrade Now - ${plans[selectedPlan].price}`}
-          </Text>
+      <View style={[s.card, { backgroundColor: theme.surface }]}>
+        <View style={s.row}>
+          <Text style={[s.feature, ink, s.bold]}>Included</Text>
+          <Text style={[s.cell, ink, s.bold]}>Free</Text>
+          <Text style={[s.cell, s.bold, { color: theme.badgeText }]}>Pro</Text>
         </View>
-      </TouchableOpacity>
-
-      {/* Fine Print */}
-      <Text style={styles.finePrint}>
-        • Cancel anytime{'\n'}
-        • Secure payment via Google Play{'\n'}
-        • 7-day money-back guarantee{'\n'}
-        • Instant access to all features
-      </Text>
-
-      {/* Restore Purchases */}
-      <TouchableOpacity style={styles.restoreButton}>
-        <Text style={styles.restoreText}>Restore Previous Purchases</Text>
-      </TouchableOpacity>
-
-      <View style={styles.spacer} />
+        {features.map(([name, free, pro]) => <View key={name} style={[s.row, { borderTopWidth: 1, borderColor: theme.border }]}>
+          <Text style={[s.feature, ink]}>{name}</Text>
+          <Text style={[s.cell, { color: theme.textSecondary }]}>{free}</Text>
+          <Text style={[s.cell, s.bold, { color: theme.badgeText }]}>{pro}</Text>
+        </View>)}
+      </View>
+      <Text style={note}>¹ When available, a rewarded video unlocks 600 DPI for the session and one hour without ads.</Text>
+      {isPremium && productType === 'subs' &&
+        <TouchableOpacity onPress={() => openLink(subscriptionsUrl)} style={s.button}>
+          <Text style={s.label}>Manage in Google Play</Text>
+        </TouchableOpacity>}
+      {busy && <Text style={note}>Checking Google Play…</Text>}
+      {!isPremium && !isLoading && !busy && <>
+        {checkout && status !== 'empty' ? (
+          <Text style={note}>{restoreMessages[status] || 'Check for existing purchases with Restore purchases.'}</Text>
+        ) : catalog.length ? <>
+          <Text style={[s.heading, ink]}>Choose a plan</Text>
+          {catalog.map(plan => <TouchableOpacity key={plan.productId} onPress={() => buy(plan)} style={s.button}>
+            <Text style={s.label}>{plan.title} · {plan.localizedPrice} per {plan.periodLabel}</Text>
+          </TouchableOpacity>)}
+          <Text style={note}>Google Play charges the displayed price each month or year until you cancel. Manage or cancel in Google Play. Reconnect daily to refresh Pro access.</Text>
+        </> : <>
+          <Text style={note}>{checkout ? 'No offers loaded. Check your Play account or connection.' :
+            'Pro sales haven’t opened here yet. All Free tools remain available.'}</Text>
+          {checkout && <TouchableOpacity onPress={refreshCatalog}><Text style={link}>Reload plans</Text></TouchableOpacity>}
+        </>}
+      </>}
+      {canVerify && <TouchableOpacity disabled={busy || isLoading} onPress={restore}>
+        <Text style={link}>Restore purchases</Text>
+      </TouchableOpacity>}
+      <TouchableOpacity onPress={() => router.push('/feedback')}><Text style={link}>Get membership help</Text></TouchableOpacity>
     </ScrollView>
-  );
+  </SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F9FAFB',
-  },
-  header: {
-    padding: 32,
-    alignItems: 'center',
-  },
-  headerGradient: {
-    backgroundColor: '#6366F1',
-  },
-  headerIcon: {
-    fontSize: 64,
-    marginBottom: 16,
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 8,
-  },
-  headerSubtitle: {
-    fontSize: 16,
-    color: '#E0E7FF',
-    textAlign: 'center',
-  },
-  section: {
-    padding: 20,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#111827',
-    marginBottom: 16,
-  },
-  planButtons: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  planButton: {
-    flex: 1,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
-    alignItems: 'center',
-  },
-  planButtonSelected: {
-    borderColor: '#6366F1',
-    backgroundColor: '#EEF2FF',
-  },
-  savingsBadge: {
-    position: 'absolute',
-    top: -10,
-    right: 10,
-    backgroundColor: '#10B981',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  savingsText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  planPrice: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#111827',
-  },
-  planPeriod: {
-    fontSize: 14,
-    color: '#6B7280',
-    marginTop: 4,
-  },
-  planNote: {
-    fontSize: 12,
-    color: '#10B981',
-    marginTop: 8,
-    fontWeight: '600',
-  },
-  featureRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-  featureLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  featureIcon: {
-    fontSize: 24,
-    marginRight: 12,
-  },
-  featureText: {
-    fontSize: 16,
-    color: '#111827',
-    flex: 1,
-  },
-  featureComparison: {
-    flexDirection: 'row',
-    gap: 16,
-  },
-  featureColumn: {
-    alignItems: 'center',
-    minWidth: 60,
-  },
-  featureLabel: {
-    fontSize: 12,
-    color: '#6B7280',
-    marginBottom: 4,
-  },
-  premiumLabel: {
-    color: '#6366F1',
-    fontWeight: '600',
-  },
-  featureValue: {
-    fontSize: 14,
-    color: '#111827',
-  },
-  premiumValue: {
-    color: '#6366F1',
-    fontWeight: '600',
-  },
-  ctaButton: {
-    margin: 20,
-    borderRadius: 16,
-    overflow: 'hidden',
-    shadowColor: '#6366F1',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  ctaButtonDisabled: {
-    opacity: 0.6,
-  },
-  ctaGradient: {
-    padding: 20,
-    alignItems: 'center',
-  },
-  ctaGradientBg: {
-    backgroundColor: '#6366F1',
-  },
-  ctaText: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  finePrint: {
-    textAlign: 'center',
-    color: '#6B7280',
-    fontSize: 14,
-    lineHeight: 22,
-    paddingHorizontal: 20,
-    marginTop: 16,
-  },
-  restoreButton: {
-    padding: 16,
-    alignItems: 'center',
-  },
-  restoreText: {
-    color: '#6366F1',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  spacer: {
-    height: 40,
-  },
+const s = StyleSheet.create({
+  content: { padding: 18, gap: 14, paddingBottom: 48 },
+  hero: { backgroundColor: '#292052', padding: 22, gap: 10, borderRadius: 22 },
+  title: { color: 'white', fontWeight: '800', fontSize: 24 },
+  subtitle: { color: '#E5DEFF', lineHeight: 21, fontSize: 15 },
+  card: { paddingHorizontal: 14, borderRadius: 20 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 15 },
+  feature: { flex: 1.9, fontSize: 14, lineHeight: 19 },
+  cell: { flex: 1, fontSize: 14, textAlign: 'center' },
+  bold: { fontWeight: '700' },
+  note: { fontSize: 13, lineHeight: 20 },
+  heading: { fontSize: 18, fontWeight: '700' },
+  button: { backgroundColor: '#5836CC', borderRadius: 15, alignItems: 'center', padding: 16 },
+  label: { fontWeight: '700', fontSize: 16, color: 'white' },
+  link: { fontWeight: '600', fontSize: 15, textAlign: 'center', paddingVertical: 12 },
 });

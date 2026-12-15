@@ -21,21 +21,13 @@ export const logger = pino({
     app: config.app.name
   },
   serializers: {
-    req: (req) => ({
-      id: req.id,
-      method: req.method,
-      url: req.url,
-      headers: config.isDevelopment ? req.headers : undefined,
-      remoteAddress: req.remoteAddress,
-      remotePort: req.remotePort
-    }),
-    res: (res) => ({
-      statusCode: res.statusCode
-    }),
-    err: pino.stdSerializers.err
+    req: req => ({ id: req.id, method: req.method }),
+    res: res => ({ statusCode: res.statusCode }),
+    err: err => ({ name: err.name, code: err.code })
   },
   redact: {
     paths: [
+      'request.headers', 'request.body', 'response.headers', 'body', 'purchaseToken',
       'req.headers.authorization',
       'req.headers.cookie',
       'req.body.password',
@@ -50,6 +42,12 @@ export const logger = pino({
 export const httpLogger = pinoHttp({
   logger,
   autoLogging: true,
+  wrapSerializers: false,
+  serializers: {
+    req: req => ({ id: req.id, method: req.method }),
+    res: res => ({ statusCode: res.statusCode }),
+    err: err => ({ name: err.name, code: err.code }),
+  },
   customLogLevel: (req, res, err) => {
     if (res.statusCode >= 400 && res.statusCode < 500) {
       return 'warn';
@@ -59,17 +57,11 @@ export const httpLogger = pinoHttp({
     return 'info';
   },
   customSuccessMessage: (req, res) => {
-    return `${req.method} ${req.url} ${res.statusCode}`;
+    return `${req.method} ${res.statusCode}`;
   },
   customErrorMessage: (req, res, err) => {
-    return `${req.method} ${req.url} ${res.statusCode} - ${err.message}`;
+    return `${req.method} ${res.statusCode}`;
   },
-  customAttributeKeys: {
-    req: 'request',
-    res: 'response',
-    err: 'error',
-    responseTime: 'duration'
-  }
 });
 
 export default logger;

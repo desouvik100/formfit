@@ -64,9 +64,9 @@ async function cleanupJobs() {
         await ConversionJob.deleteOne({ _id: job._id });
         
         deletedCount++;
-        logger.debug(`Cleaned up expired job: ${job.jobId}`);
+        logger.debug('Cleaned up expired job');
       } catch (error) {
-        logger.warn(`Failed to cleanup job ${job.jobId}:`, error.message);
+        logger.warn('Failed to cleanup job');
       }
     }
 

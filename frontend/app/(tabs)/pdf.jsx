@@ -1,3 +1,5 @@
+import { showSaved } from '../../src/services/downloads';
+import { BACKEND_URL } from '../../src/config/api';
 import React, { useState } from 'react';
 import {
   View,
@@ -17,13 +19,12 @@ import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
 import { convertImagesToPdf } from '../../src/services/pdfEngine';
 import { saveExportedFile, shareFile, viewPdfDocument } from '../../src/utils/fileUtils';
-import { trackOperation } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import { shadows, radius } from '../../src/theme';
 
 export default function PdfStudioScreen() {
   const { theme, isDark } = useTheme();
-  const { addRecentFile } = useStorage();
+  const { addRecentFile, autoDownload } = useStorage();
   const router = useRouter();
 
   const [selectedImages, setSelectedImages] = useState([]);
@@ -105,7 +106,8 @@ export default function PdfStudioScreen() {
     try {
       const saved = await saveExportedFile(generatedPdf.uri, 'formfit_doc', 'pdf');
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         uri: saved.uri,
         tool: 'pdf',
@@ -117,24 +119,9 @@ export default function PdfStudioScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'application/pdf', 'Share PDF Document');
       } else {
-        Alert.alert(
-          'PDF Saved',
-          `Successfully saved ${saved.fileName} (${saved.sizeFormatted}). Available in My Files.`,
-          [
-            {
-              text: 'Save to Downloads / Share',
-              onPress: () => shareFile(saved.uri, 'application/pdf', 'Save or Share PDF'),
-            },
-            {
-              text: 'View in My Files',
-              onPress: () => router.push('/(tabs)/files'),
-            },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
 
-      await trackOperation(null, 'image_to_pdf');
     } catch (err) {
       Alert.alert('Save Failed', err.message);
     }
@@ -178,7 +165,7 @@ export default function PdfStudioScreen() {
             <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Photos to PDF</Text>
           </TouchableOpacity>
 
-          {/* 2. PDF to Word */}
+          {!!BACKEND_URL && (<>
           <TouchableOpacity
             onPress={() => router.push('/studio/pdf-to-docx')}
             activeOpacity={0.85}
@@ -188,7 +175,7 @@ export default function PdfStudioScreen() {
               <Ionicons name="swap-horizontal" size={20} color="#2563EB" />
             </View>
             <Text style={[styles.toolTitle, { color: theme.text }]}>PDF to Word</Text>
-            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>.pdf to .docx</Text>
+            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Online · upload</Text>
           </TouchableOpacity>
 
           {/* 3. Word to PDF */}
@@ -201,10 +188,12 @@ export default function PdfStudioScreen() {
               <Ionicons name="document-text" size={20} color="#EA580C" />
             </View>
             <Text style={[styles.toolTitle, { color: theme.text }]}>Word to PDF</Text>
-            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>.docx to .pdf</Text>
+            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Online · upload</Text>
           </TouchableOpacity>
 
-          {/* 4. Merge PDF */}
+          </>)}
+
+          {/* Merge PDF */}
           <TouchableOpacity
             onPress={() => router.push('/studio/pdf-merge')}
             activeOpacity={0.85}
@@ -240,7 +229,7 @@ export default function PdfStudioScreen() {
               <Ionicons name="contract" size={20} color="#059669" />
             </View>
             <Text style={[styles.toolTitle, { color: theme.text }]}>Compress KB</Text>
-            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Exact size limit</Text>
+            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Reduce file size</Text>
           </TouchableOpacity>
         </View>
 
@@ -465,7 +454,7 @@ export default function PdfStudioScreen() {
                     style={[styles.saveBtn, { backgroundColor: theme.primary }]}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>Save to Storage</Text>
+                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

@@ -1,198 +1,151 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { usableEntitlement, validatePlayResponse } from '../utils/entitlements';
+import { BACKEND_URL } from '../config/api';
 import { verifyPremiumPurchase } from '../services/api';
-import {
-  DEFAULT_CATALOG,
-  PRODUCT_IDS,
-  hasNativeBilling,
-  fetchStoreCatalog,
-  launchPlayPurchase,
-  queryOwnedPlayPurchases,
-} from '../services/billingService';
+import { PRODUCT_IDS, hasNativeBilling, fetchStoreCatalog, launchPlayPurchase,
+  queryOwnedPlayPurchases } from '../services/billingService';
 
-const PREMIUM_STORAGE_KEY = '@formfit_premium_status';
+const key = '@formfit_premium_status';
+const canVerify = hasNativeBilling && BACKEND_URL.startsWith('https://');
+const checkout = canVerify && process.env.EXPO_PUBLIC_PLAY_CHECKOUT === 'true';
+const PremiumContext = createContext(null);
+const labels = {
+  [PRODUCT_IDS.MONTHLY]: 'Monthly',
+  [PRODUCT_IDS.YEARLY]: 'Yearly',
+  [PRODUCT_IDS.LIFETIME]: 'Lifetime',
+};
 
-const PremiumContext = createContext({
-  isPremium: false,
-  productId: null,
-  productType: null,
-  purchaseToken: null,
-  verifiedAt: null,
-  isLoading: true,
-  hasNativeBilling: false,
-  catalog: DEFAULT_CATALOG,
-  purchasePlan: async () => {},
-  restorePurchases: async () => {},
-  verifyPurchase: async () => {},
-  devUnlockPreview: async () => {},
-  resetPremium: async () => {},
-});
-
-export const PremiumProvider = ({ children }) => {
-  const [isPremium, setIsPremium] = useState(false);
-  const [productId, setProductId] = useState(null);
-  const [productType, setProductType] = useState(null);
-  const [purchaseToken, setPurchaseToken] = useState(null);
-  const [verifiedAt, setVerifiedAt] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [catalog, setCatalog] = useState(DEFAULT_CATALOG);
-
-  useEffect(() => {
-    initializeEntitlement();
+export function PremiumProvider({ children }) {
+  const [member, setMember] = useState(null);
+  const [isLoading, setLoading] = useState(true);
+  const [catalog, setCatalog] = useState([]);
+  const [status, setStatus] = useState('checking');
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const checked = useRef(0);
+  const current = useRef(null);
+  const invalidate = useCallback(async token => {
+    if (!current.current || token !== current.current.purchaseToken) return;
+    current.current = null;
+    setMember(null);
+    await AsyncStorage.removeItem(key);
+  }, []);
+  const refreshCatalog = useCallback(async () => {
+    if (checkout) setCatalog((await fetchStoreCatalog()).filter(p => p.fromStore));
   }, []);
 
-  const initializeEntitlement = async () => {
+  const verify = useCallback(async ({ productId, purchaseToken }) => {
+    const productType = productId === PRODUCT_IDS.LIFETIME ? 'inapp' : 'subs';
+    let result;
+    try { result = await verifyPremiumPurchase({ purchaseToken, productId, productType }); }
+    catch (error) {
+      if (error.revoked) await invalidate(purchaseToken);
+      throw error;
+    }
+    const expiresAt = validatePlayResponse(result, productId, productType);
+    const data = { isPremium: true, verifiedAt: Date.now(), purchaseToken, productType, productId, expiresAt };
+    await AsyncStorage.setItem(key, JSON.stringify(data));
+    current.current = data;
+    setMember(data);
+  }, [invalidate]);
+
+  const restorePurchases = useCallback(async () => {
+    if (!canVerify || lock.current) return 'unavailable';
+    lock.current = true;
+    setBusy(true);
+    checked.current = Date.now();
     try {
-      setIsLoading(true);
-      const raw = await AsyncStorage.getItem(PREMIUM_STORAGE_KEY);
-      if (raw) {
-        const data = JSON.parse(raw);
-        // Never allow simulated dev unlocks to carry over into production builds
-        const validInCurrentBuild = __DEV__ ? !!data.isPremium : (!!data.isPremium && !data.simulated);
-        setIsPremium(validInCurrentBuild);
-        setProductId(validInCurrentBuild ? (data.productId || null) : null);
-        setProductType(validInCurrentBuild ? (data.productType || null) : null);
-        setPurchaseToken(validInCurrentBuild ? (data.purchaseToken || null) : null);
-        setVerifiedAt(validInCurrentBuild ? (data.verifiedAt || null) : null);
+      const owned = await queryOwnedPlayPurchases();
+      // Play may omit a refunded token. Ask the server before revoking cached
+      // offline access. A temporary Play outage must not erase a paid plan.
+      const cached = current.current;
+      if (cached && !owned.some(p => p.purchaseToken === cached.purchaseToken)) {
+        try { await verify(cached); setStatus('restored'); return 'restored'; }
+        catch { if (current.current) { setStatus('unverified'); return 'unverified'; } }
       }
-
-      if (hasNativeBilling) {
-        const loadedCatalog = await fetchStoreCatalog();
-        setCatalog(loadedCatalog);
+      const completed = owned.filter(p => p.purchaseState === 'purchased' && p.purchaseToken);
+      completed.sort((a, b) => Number(b.productId === PRODUCT_IDS.LIFETIME) - Number(a.productId === PRODUCT_IDS.LIFETIME));
+      for (const item of completed) {
+        try { await verify(item); setStatus('restored'); return 'restored'; }
+        catch { /* Another purchase may still be valid. */ }
       }
-    } catch (err) {
-      console.warn('Failed to initialize premium entitlement:', err);
-    } finally {
-      setIsLoading(false);
+      const state = completed.length ? 'unverified' : owned.length ? 'pending' : 'empty';
+      setStatus(state);
+      return state;
+    } catch { setStatus('unavailable'); return 'unavailable'; }
+    finally { lock.current = false; setBusy(false); }
+  }, [verify]);
+
+  async function purchasePlan(plan) {
+    if (lock.current || status !== 'empty' || !checkout || !catalog.includes(plan) || usableEntitlement(member)) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      let purchase;
+      try { purchase = await launchPlayPurchase(plan); }
+      catch (error) {
+        if (error.message !== 'Purchase cancelled.') setStatus('unavailable');
+        throw error;
+      }
+      try { await verify(purchase); }
+      catch { setStatus('unverified'); throw new Error('Payment needs verification. Use Restore purchases before trying to pay again.'); }
+      setStatus('restored');
+      return true;
+    } finally { lock.current = false; setBusy(false); }
+  }
+
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      let data;
+      try { data = JSON.parse(await AsyncStorage.getItem(key)); } catch {}
+      if (!active) return;
+      if (usableEntitlement(data) && Object.prototype.hasOwnProperty.call(labels, data.productId)) {
+        current.current = data;
+        setMember(data);
+      }
+      setLoading(false);
+      // Recover completed purchases even after reinstall or an interrupted checkout.
+      if (canVerify) {
+        await restorePurchases();
+        if (active) await refreshCatalog();
+      }
     }
-  };
-
-  const persistEntitlement = async ({
-    targetProductId,
-    targetProductType = 'inapp',
-    token = null,
-    simulated = false,
-  }) => {
-    const state = {
-      isPremium: true,
-      productId: targetProductId,
-      productType: targetProductType,
-      purchaseToken: token,
-      verifiedAt: Date.now(),
-      simulated,
-    };
-    setIsPremium(true);
-    setProductId(state.productId);
-    setProductType(state.productType);
-    setPurchaseToken(state.purchaseToken);
-    setVerifiedAt(state.verifiedAt);
-    await AsyncStorage.setItem(PREMIUM_STORAGE_KEY, JSON.stringify(state));
-  };
-
-  const verifyPurchase = async (
-    token,
-    targetProductId = PRODUCT_IDS.LIFETIME,
-    targetProductType = 'inapp'
-  ) => {
-    const result = await verifyPremiumPurchase({
-      purchaseToken: token,
-      productId: targetProductId,
-      productType: targetProductType,
+    init();
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active' && canVerify && Date.now() - checked.current > 60000) restorePurchases();
     });
+    return () => { active = false; listener.remove(); };
+  }, [restorePurchases, refreshCatalog]);
 
-    if (result.success && result.data?.verified) {
-      await persistEntitlement({
-        targetProductId: result.data.productId || targetProductId,
-        targetProductType: result.data.productType || targetProductType,
-        token,
-        simulated: false,
-      });
-      return { success: true };
-    }
+  useEffect(() => {
+    if (!member) return;
+    const until = Math.min(member.verifiedAt + 86400000, Date.parse(member.expiresAt) || Infinity);
+    const timer = setTimeout(() => {
+      if (current.current !== member) return;
+      setMember(null);
+      restorePurchases();
+    }, Math.max(0, until - Date.now()));
+    return () => clearTimeout(timer);
+  }, [member, restorePurchases]);
 
-    throw new Error(result.message || 'Purchase verification could not be confirmed.');
-  };
+  useEffect(() => {
+    if (!canVerify) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && (current.current || status === 'pending' || status === 'unverified')) {
+        restorePurchases();
+      }
+    }, 15 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [status, restorePurchases]);
 
-  /**
-   * Real Google Play purchase flow -> verifies token with FormFit backend
-   */
-  const purchasePlan = async (plan) => {
-    const purchase = await launchPlayPurchase(plan);
-    await verifyPurchase(purchase.purchaseToken, purchase.productId, purchase.productType);
-    return { success: true };
-  };
-
-  /**
-   * Restore genuine Google Play purchases / active subscriptions
-   */
-  const restorePurchases = async () => {
-    const owned = await queryOwnedPlayPurchases();
-    if (!owned || owned.length === 0) {
-      return { restored: false, reason: 'none_found' };
-    }
-
-    // Prefer lifetime first, otherwise newest active subscription
-    const sorted = [...owned].sort((a, b) =>
-      a.productId === PRODUCT_IDS.LIFETIME ? -1 : b.productId === PRODUCT_IDS.LIFETIME ? 1 : 0
-    );
-
-    for (const item of sorted) {
-      try {
-        const type = item.productId === PRODUCT_IDS.LIFETIME ? 'inapp' : 'subs';
-        await verifyPurchase(item.purchaseToken, item.productId, type);
-        return { restored: true, productId: item.productId };
-      } catch {}
-    }
-
-    return { restored: false, reason: 'verification_failed' };
-  };
-
-  /**
-   * Strictly gated to __DEV__ builds (Expo Go UI testing only)
-   */
-  const devUnlockPreview = async (mockProductId = PRODUCT_IDS.LIFETIME) => {
-    if (!__DEV__) {
-      throw new Error('Development preview unlock is disabled in production releases.');
-    }
-    await persistEntitlement({
-      targetProductId: mockProductId,
-      targetProductType: mockProductId === PRODUCT_IDS.LIFETIME ? 'inapp' : 'subs',
-      token: null,
-      simulated: true,
-    });
-    return { success: true };
-  };
-
-  const resetPremium = async () => {
-    setIsPremium(false);
-    setProductId(null);
-    setProductType(null);
-    setPurchaseToken(null);
-    setVerifiedAt(null);
-    await AsyncStorage.removeItem(PREMIUM_STORAGE_KEY);
-  };
-
-  return (
-    <PremiumContext.Provider
-      value={{
-        isPremium,
-        productId,
-        productType,
-        purchaseToken,
-        verifiedAt,
-        isLoading,
-        hasNativeBilling,
-        catalog,
-        purchasePlan,
-        restorePurchases,
-        verifyPurchase,
-        devUnlockPreview,
-        resetPremium,
-      }}
-    >
-      {children}
-    </PremiumContext.Provider>
-  );
-};
+  return <PremiumContext.Provider value={{
+    status, isPremium: usableEntitlement(member), isLoading, busy, catalog, canVerify, checkout,
+    planLabel: labels[member?.productId], expiresAt: member?.expiresAt, productType: member?.productType,
+    purchasePlan, restorePurchases, refreshCatalog,
+  }}>{children}</PremiumContext.Provider>;
+}
 
 export const usePremium = () => useContext(PremiumContext);

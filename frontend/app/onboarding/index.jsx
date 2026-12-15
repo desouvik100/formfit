@@ -29,15 +29,15 @@ const screens = [
   {
     id: 2,
     icon: '🔄',
-    title: 'Convert Anything',
-    description: 'Transform PDFs to editable Word documents and vice versa - all in seconds',
+    title: 'Work with PDFs',
+    description: 'Merge documents, extract pages or turn photos into a PDF, even offline.',
     color: '#8B5CF6',
   },
   {
     id: 3,
     icon: '🔒',
     title: 'Privacy First',
-    description: 'All editing happens on your device. Your documents never leave your phone',
+    description: 'Photos and PDF edits stay on your phone. Word conversions need your permission to upload.',
     color: '#10B981',
   },
 ];

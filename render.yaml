@@ -8,7 +8,7 @@ services:
     dockerfilePath: ./Dockerfile
     region: oregon  # Change to your preferred region
     plan: free  # Change to 'starter' for production
-    branch: main
+    branch: main  # Production follows reviewed merges. Use a separate service for preview builds.
     healthCheckPath: /api/v1/health
     envVars:
       # Server Configuration
@@ -41,9 +41,9 @@ services:
       - key: LATEST_APP_VERSION
         value: 1.0.0
       - key: PRIVACY_POLICY_URL
-        value: https://formfit.app/privacy
+        sync: false
       - key: TERMS_URL
-        value: https://formfit.app/terms
+        sync: false
 
       # Feature Flags
       - key: FEEDBACK_ENABLED
@@ -71,11 +71,9 @@ services:
       - key: PREMIUM_RATE_LIMIT_WINDOW_MS
         value: 60000
 
-      # Database (Optional - link to MongoDB database below)
+      # Supply the Atlas connection string only through Render.
       - key: MONGODB_URI
-        fromDatabase:
-          name: formfit-db
-          property: connectionString
+        sync: false
 
       # Security (Set these manually in Render dashboard)
       - key: CORS_ORIGINS
@@ -88,11 +86,3 @@ services:
         sync: false  # Set manually
       - key: GOOGLE_PLAY_PRIVATE_KEY
         sync: false  # Set manually
-
-# Optional: MongoDB database
-# Uncomment to create a managed MongoDB instance
-# databases:
-#   - name: formfit-db
-#     databaseName: formfit
-#     plan: free
-#     region: oregon

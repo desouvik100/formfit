@@ -146,11 +146,11 @@ export async function cleanupExpiredFiles(maxAgeMs = 3600000) { // Default: 1 ho
 export async function deleteFile(filePath) {
   try {
     await fs.unlink(filePath);
-    logger.debug(`Deleted file: ${filePath}`);
+    logger.debug('Deleted file');
     return true;
   } catch (error) {
     if (error.code !== 'ENOENT') {
-      logger.warn(`Failed to delete file ${filePath}:`, error.message);
+      logger.warn('Failed to delete file');
     }
     return false;
   }

@@ -1,3 +1,5 @@
+import { showSaved } from '../../src/services/downloads';
+import { pageOrder } from '../../src/utils/formChecks';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -13,26 +15,22 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
-import { usePremium } from '../../src/context/PremiumContext';
 import {
   pickPdfFiles,
   splitPdfDocument,
   inspectPdfDocument,
 } from '../../src/services/pdfEngine';
 import { saveExportedFile, shareFile, viewPdfDocument } from '../../src/utils/fileUtils';
-import { trackOperation, showRewardedAd } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
 import Button from '../../src/components/common/Button';
 import Badge from '../../src/components/common/Badge';
-import BannerAdView from '../../src/components/ads/BannerAdView';
 
 export default function PdfSplitScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { theme } = useTheme();
-  const { addRecentFile } = useStorage();
-  const { isPremium } = usePremium();
+  const { addRecentFile, autoDownload } = useStorage();
 
   const [selectedFile, setSelectedFile] = useState(null);
   const [totalPages, setTotalPages] = useState(0);
@@ -95,7 +93,7 @@ export default function PdfSplitScreen() {
       if (prev.includes(pageNum)) {
         updated = prev.filter((p) => p !== pageNum);
       } else {
-        updated = [...prev, pageNum].sort((a, b) => a - b);
+        updated = [...prev, pageNum];
       }
       setRangeInput(updated.join(', '));
       return updated;
@@ -105,30 +103,8 @@ export default function PdfSplitScreen() {
 
   const handleParseRange = (text) => {
     setRangeInput(text);
-    // Parse "1-3, 5" or "1,2,3"
-    try {
-      const parts = text.split(/[,;\s]+/);
-      const set = new Set();
-      for (const p of parts) {
-        if (!p) continue;
-        if (p.includes('-')) {
-          const [startStr, endStr] = p.split('-');
-          const start = parseInt(startStr, 10);
-          const end = parseInt(endStr, 10);
-          if (!isNaN(start) && !isNaN(end)) {
-            for (let i = Math.min(start, end); i <= Math.max(start, end); i++) {
-              if (i >= 1 && i <= totalPages) set.add(i);
-            }
-          }
-        } else {
-          const num = parseInt(p, 10);
-          if (!isNaN(num) && num >= 1 && num <= totalPages) {
-            set.add(num);
-          }
-        }
-      }
-      setSelectedPages(Array.from(set).sort((a, b) => a - b));
-    } catch {}
+    setSplitResult(null);
+    setSelectedPages(pageOrder(text, totalPages));
   };
 
   const handleSplit = async () => {
@@ -164,7 +140,8 @@ export default function PdfSplitScreen() {
     try {
       const saved = await saveExportedFile(splitResult.uri, 'formfit_split', 'pdf');
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         uri: saved.uri,
         tool: 'pdf',
@@ -176,35 +153,10 @@ export default function PdfSplitScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'application/pdf', 'Share Extracted PDF Pages');
       } else {
-        Alert.alert(
-          'Pages Saved',
-          `Successfully extracted ${splitResult.pageCount} pages (${saved.sizeFormatted}). Available in My Files.`,
-          [
-            {
-              text: 'Save to Downloads / Share',
-              onPress: () => shareFile(saved.uri, 'application/pdf', 'Save or Share Extracted Pages'),
-            },
-            {
-              text: 'View in My Files',
-              onPress: () => router.push('/(tabs)/files'),
-            },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
 
-      const op = await trackOperation(null, 'pdf_split');
-      if (op?.limitExceeded && !isPremium) {
-        Alert.alert(
-          'Daily Free Limit Reached',
-          'Watch a short video ad for 1 hour unlimited exports or upgrade to FormFit Pro.',
-          [
-            { text: 'OK', style: 'cancel' },
-            { text: 'Watch Ad', onPress: () => showRewardedAd() },
-            { text: 'Go Pro', onPress: () => router.push('/premium') },
-          ]
-        );
-      }
+
     } catch (err) {
       Alert.alert('Save Failed', err.message);
     }
@@ -282,12 +234,12 @@ export default function PdfSplitScreen() {
 
               {/* Grid of Page Numbers */}
               <View style={styles.pagesGrid}>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => {
+                {Array.from({ length: Math.min(totalPages,120) }, (_, i) => i + 1).map((num) => {
                   const isSelected = selectedPages.includes(num);
                   return (
                     <TouchableOpacity
                       key={num}
-                      onPress={() => togglePageSelection(num)}
+                      disabled={isSplitting} onPress={() => togglePageSelection(num)}
                       style={[
                         styles.pageBox,
                         {
@@ -304,16 +256,21 @@ export default function PdfSplitScreen() {
                 })}
               </View>
 
+              {totalPages>120 && <Text style={{color:theme.textSecondary}}>First 120 shown. Enter any page number below.</Text>}
               {/* Range Input Field */}
               <View style={styles.rangeInputContainer}>
-                <Text style={[styles.inputLabel, { color: theme.textSecondary }]}>Page Range</Text>
+                <Text style={[styles.inputLabel, { color: theme.textSecondary }]}>Output order · enter pages or reverse a range</Text>
                 <TextInput
+                  editable={!isSplitting}
                   value={rangeInput}
                   onChangeText={handleParseRange}
-                  placeholder="e.g. 1-2, 4"
+                  placeholder="e.g. 3, 2-1"
                   placeholderTextColor={theme.textMuted}
                   style={[styles.input, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
                 />
+                <Text style={{color: selectedPages.length ? theme.textSecondary : theme.danger}}>
+                  {selectedPages.length ? selectedPages.slice(0, 15).join(' → ') + (selectedPages.length > 15 ? ' …' : '') : 'Enter valid page numbers.'}
+                </Text>
               </View>
 
               <Button
@@ -349,7 +306,7 @@ export default function PdfSplitScreen() {
 
                 <View style={styles.resultActions}>
                   <Button
-                    title="Save to Device"
+                    title={autoDownload ? 'Download' : 'Save in FormFit'}
                     variant="secondary"
                     icon={<Ionicons name="download-outline" size={18} color={theme.text} />}
                     onPress={() => handleSaveAndShare(false)}
@@ -368,7 +325,6 @@ export default function PdfSplitScreen() {
           </View>
         )}
       </ScrollView>
-      <BannerAdView />
     </SafeAreaView>
   );
 }

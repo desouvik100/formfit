@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import React, { useState } from 'react';
 import {
   View,
@@ -12,25 +13,21 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
-import { usePremium } from '../../src/context/PremiumContext';
 import {
   pickPdfFiles,
   mergePdfDocuments,
   inspectPdfDocument,
 } from '../../src/services/pdfEngine';
 import { saveExportedFile, shareFile, viewPdfDocument } from '../../src/utils/fileUtils';
-import { trackOperation, showRewardedAd } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
 import Button from '../../src/components/common/Button';
 import Badge from '../../src/components/common/Badge';
-import BannerAdView from '../../src/components/ads/BannerAdView';
 
 export default function PdfMergeScreen() {
   const router = useRouter();
   const { theme } = useTheme();
-  const { addRecentFile } = useStorage();
-  const { isPremium } = usePremium();
+  const { addRecentFile, autoDownload } = useStorage();
 
   const [pdfFiles, setPdfFiles] = useState([]);
   const [isMerging, setIsMerging] = useState(false);
@@ -99,7 +96,8 @@ export default function PdfMergeScreen() {
     try {
       const saved = await saveExportedFile(mergedResult.uri, 'formfit_merged', 'pdf');
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         uri: saved.uri,
         tool: 'pdf',
@@ -111,35 +109,10 @@ export default function PdfMergeScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'application/pdf', 'Share Merged PDF');
       } else {
-        Alert.alert(
-          'Merged PDF Saved',
-          `Saved ${saved.fileName} (${saved.sizeFormatted}). Available in My Files.`,
-          [
-            {
-              text: 'Save to Downloads / Share',
-              onPress: () => shareFile(saved.uri, 'application/pdf', 'Save or Share Merged PDF'),
-            },
-            {
-              text: 'View in My Files',
-              onPress: () => router.push('/(tabs)/files'),
-            },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
 
-      const op = await trackOperation(null, 'pdf_merge');
-      if (op?.limitExceeded && !isPremium) {
-        Alert.alert(
-          'Daily Free Limit Reached',
-          'Watch a short video ad for 1 hour unlimited exports or upgrade to FormFit Pro.',
-          [
-            { text: 'OK', style: 'cancel' },
-            { text: 'Watch Ad', onPress: () => showRewardedAd() },
-            { text: 'Go Pro', onPress: () => router.push('/premium') },
-          ]
-        );
-      }
+
     } catch (err) {
       Alert.alert('Save Failed', err.message);
     }
@@ -280,7 +253,7 @@ export default function PdfMergeScreen() {
 
                 <View style={styles.resultButtons}>
                   <Button
-                    title="Save to Device"
+                    title={autoDownload ? 'Download' : 'Save in FormFit'}
                     variant="secondary"
                     icon={<Ionicons name="download-outline" size={18} color={theme.text} />}
                     onPress={() => handleSaveAndShare(false)}
@@ -299,7 +272,6 @@ export default function PdfMergeScreen() {
           </View>
         )}
       </ScrollView>
-      <BannerAdView />
     </SafeAreaView>
   );
 }

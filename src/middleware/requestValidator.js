@@ -15,7 +15,7 @@ export const validateBody = (schema) => {
       req.validatedBody = schema.parse(req.body);
       next();
     } catch (error) {
-      logger.warn({ error, body: req.body }, 'Request body validation failed');
+      logger.warn('Request body validation failed');
       return formatValidationError(res, error);
     }
   };
@@ -31,7 +31,7 @@ export const validateQuery = (schema) => {
       req.validatedQuery = schema.parse(req.query);
       next();
     } catch (error) {
-      logger.warn({ error, query: req.query }, 'Request query validation failed');
+      logger.warn('Request query validation failed');
       return formatValidationError(res, error);
     }
   };
@@ -47,7 +47,7 @@ export const validateParams = (schema) => {
       req.validatedParams = schema.parse(req.params);
       next();
     } catch (error) {
-      logger.warn({ error, params: req.params }, 'Request params validation failed');
+      logger.warn('Request params validation failed');
       return formatValidationError(res, error);
     }
   };

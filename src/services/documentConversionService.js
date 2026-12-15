@@ -1,3 +1,4 @@
+import { conversions } from './conversionQueue.mjs';
 /**
  * Document Conversion Service
  * Main orchestrator for async document conversion jobs
@@ -21,8 +22,16 @@ const useDatabase = config.database.isConfigured;
  */
 export async function createConversionJob(file, conversionType, maxSizeBytes) {
   const jobId = uuidv4();
+  let start;
+  let reserved = false;
   
   try {
+    const ready = new Promise(resolve => { start = resolve; });
+    conversions.enqueue(async () => {
+      const options = await ready;
+      if (options) await processConversionJob(jobId, options);
+    }).catch(error => logger.error('Background conversion failed', error));
+    reserved = true;
     // Determine expected file type and output extension
     const { expectedType, outputExtension } = getConversionConfig(conversionType);
 
@@ -63,15 +72,12 @@ export async function createConversionJob(file, conversionType, maxSizeBytes) {
           }
         });
 
-    logger.info(`Conversion job created: ${jobId} (${conversionType})`);
+    logger.info('Conversion job created');
 
     // Store maxSizeBytes on metadata and start async conversion
     const isPremiumLimit = maxSizeBytes > 30 * 1024 * 1024;
 
-    // Start async conversion (don't await)
-    processConversionJob(jobId, { maxSizeBytes, maxPages: isPremiumLimit ? 150 : 50 }).catch(error => {
-      logger.error(`Background conversion failed for job ${jobId}:`, error);
-    });
+    start({ maxSizeBytes, maxPages: isPremiumLimit ? 150 : 50 });
 
     return {
       jobId: job.jobId,
@@ -84,6 +90,7 @@ export async function createConversionJob(file, conversionType, maxSizeBytes) {
     };
 
   } catch (error) {
+    if (reserved) start(null);
     logger.error(`Failed to create conversion job:`, error);
     
     // Clean up uploaded file if job creation fails
@@ -123,7 +130,7 @@ async function processConversionJob(jobId, options = {}) {
       });
     }
 
-    logger.info(`Processing conversion job: ${jobId} (${job.type})`);
+    logger.info('Processing conversion job');
 
     // Perform conversion based on type
     let result;
@@ -157,10 +164,10 @@ async function processConversionJob(jobId, options = {}) {
       inMemoryJobStore.updateJob(jobId, updates);
     }
 
-    logger.info(`Conversion completed: ${jobId} (${updates.conversionTimeMs}ms)`);
+    logger.info('Conversion completed');
 
   } catch (error) {
-    logger.error(`Conversion failed for job ${jobId}:`, error);
+    logger.error('Conversion failed for job');
 
     // Update job with failure
     try {
@@ -357,7 +364,7 @@ export async function deleteConversionJob(jobId) {
     inMemoryJobStore.deleteJob(jobId);
   }
 
-  logger.info(`Deleted conversion job: ${jobId}`);
+  logger.info('Deleted conversion job');
 
   return true;
 }

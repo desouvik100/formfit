@@ -1,3 +1,6 @@
+import { locationLabel, openDownloads } from '../../src/services/downloads';
+import { warmup } from '../../src/services/warmup';
+import { confirmUpload } from '../../src/services/confirmUpload';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -7,7 +10,6 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
-  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -20,12 +22,10 @@ import { convertPdfToDocxApi } from '../../src/services/api';
 import { inspectPdfDocument } from '../../src/services/pdfEngine';
 import { shareFile } from '../../src/utils/fileUtils';
 import { formatFileSize } from '../../src/utils/unitConverter';
-import { trackOperation, showRewardedAd } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
 import ConversionProgress from '../../src/components/conversion/ConversionProgress';
 import ConversionLimitations from '../../src/components/conversion/ConversionLimitations';
-import BannerAdView from '../../src/components/ads/BannerAdView';
 import { radius, spacing } from '../../src/theme';
 
 export default function PdfToDocxScreen() {
@@ -37,7 +37,6 @@ export default function PdfToDocxScreen() {
 
   const [selectedFile, setSelectedFile] = useState(null);
   const [pageCount, setPageCount] = useState(null);
-  const [preserveFormatting, setPreserveFormatting] = useState(true);
   const [isConverting, setIsConverting] = useState(false);
   const [conversionProgress, setConversionProgress] = useState(null);
   const [conversionResult, setConversionResult] = useState(null);
@@ -99,29 +98,40 @@ export default function PdfToDocxScreen() {
     }
   };
 
+  const uploadLock = React.useRef(false);
+  const mounted = React.useRef(true);
+  useEffect(() => {
+    mounted.current=true;
+    warmup();
+    return () => { mounted.current=false; };
+  }, []);
   const handleConvert = async () => {
+    if (uploadLock.current) return;
     if (!selectedFile) {
       Alert.alert('No File', 'Please select a PDF file first.');
       return;
     }
 
     try {
+      uploadLock.current=true;
       setIsConverting(true);
-      setConversionProgress({ stage: 'uploading', message: 'Uploading PDF securely...' });
+      if (!(await confirmUpload(selectedFile.name))) return;
+      setConversionProgress({stage:'connecting',message:'Starting the converter. This may take a minute. No file sent yet.'});
+      if (!(await warmup())) throw new Error('Server unavailable. No file sent. Please try again.');
+      if (!mounted.current) return;
+      setConversionProgress({ stage: 'uploading', message: 'Uploading PDF...' });
 
       const result = await convertPdfToDocxApi({
         fileUri: selectedFile.uri,
         fileName: selectedFile.name,
-        preserveFormatting,
         onProgress: (progress) => {
           setConversionProgress(progress);
         },
       });
 
-      setConversionResult(result);
       setConversionProgress(null);
 
-      await addRecentFile({
+      const entry = await addRecentFile({
         fileName: result.fileName,
         uri: result.uri,
         tool: 'pdf-to-docx',
@@ -130,42 +140,31 @@ export default function PdfToDocxScreen() {
         format: 'docx',
       });
 
-      const op = await trackOperation(null, 'pdf_to_docx');
-      if (op?.limitExceeded && !isPremium) {
-        Alert.alert(
-          'Daily Free Limit Reached',
-          'Watch a short video ad for 1 hour unlimited exports or upgrade to FormFit Pro.',
-          [
-            { text: 'OK', style: 'cancel' },
-            { text: 'Watch Ad', onPress: () => showRewardedAd() },
-            { text: 'Go Pro', onPress: () => router.push('/premium') },
-          ]
-        );
-      } else {
-        Alert.alert(
-          'Conversion Complete',
+      setConversionResult({ ...result, ...entry });
+      Alert.alert(
+          locationLabel(entry),
           `Converted to Word (.docx) in ${Math.max(1, Math.round((result.conversionTimeMs || 1000) / 1000))}s.`,
           [
             { text: 'View in My Files', onPress: () => router.push('/(tabs)/files') },
             { text: 'Done', style: 'cancel' },
           ]
         );
-      }
     } catch (err) {
       setConversionProgress(null);
       Alert.alert('Conversion Failed', err.message || 'Unable to convert document.');
     } finally {
+      uploadLock.current=false;
       setIsConverting(false);
     }
   };
 
-  const handleShareDocx = async (savePrompt = false) => {
+  const handleShareDocx = async () => {
     if (!conversionResult) return;
     try {
       await shareFile(
         conversionResult.uri,
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        savePrompt ? `Save ${conversionResult.fileName}` : `Share ${conversionResult.fileName}`
+        `Share ${conversionResult.fileName}`
       );
     } catch (err) {
       Alert.alert('Action Failed', err.message);
@@ -188,11 +187,11 @@ export default function PdfToDocxScreen() {
             </View>
             <Text style={[styles.emptyTitle, { color: theme.text }]}>Choose a PDF</Text>
             <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
-              Max {isPremium ? '100 MB · 150 pages' : '25 MB · 50 pages'} · Auto-deleted after export
+              Max {isPremium ? '100 MB · 150 pages' : '25 MB · 50 pages'} · Online conversion
             </Text>
 
             <TouchableOpacity
-              onPress={handlePickPdf}
+              disabled={isConverting} onPress={handlePickPdf}
               style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
               activeOpacity={0.85}
             >
@@ -216,26 +215,9 @@ export default function PdfToDocxScreen() {
                     {pageCount ? ` • ${pageCount} ${pageCount === 1 ? 'Page' : 'Pages'}` : ''}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={handlePickPdf} style={styles.changeBtn}>
+                <TouchableOpacity disabled={isConverting} onPress={handlePickPdf} style={styles.changeBtn}>
                   <Text style={[styles.changeBtnText, { color: theme.primary }]}>Change</Text>
                 </TouchableOpacity>
-              </View>
-
-              <View style={[styles.optionsBox, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}>
-                <View style={styles.optionRow}>
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <Text style={[styles.optionTitle, { color: theme.text }]}>Preserve Paragraph Flow</Text>
-                    <Text style={[styles.optionSub, { color: theme.textSecondary }]}>
-                      Retain headings, paragraph breaks & reading structure
-                    </Text>
-                  </View>
-                  <Switch
-                    value={preserveFormatting}
-                    onValueChange={setPreserveFormatting}
-                    trackColor={{ false: theme.border, true: theme.primary }}
-                    thumbColor="#FFFFFF"
-                  />
-                </View>
               </View>
 
               {isConverting && conversionProgress ? (
@@ -306,16 +288,16 @@ export default function PdfToDocxScreen() {
 
                 <View style={styles.actionRow}>
                   <TouchableOpacity
-                    onPress={() => handleShareDocx(true)}
+                    onPress={() => conversionResult.downloadUri ? openDownloads() : router.push('/(tabs)/files')}
                     style={[styles.saveBtn, { backgroundColor: theme.primary }]}
                     activeOpacity={0.85}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>Save to Device</Text>
+                    <Text style={styles.saveBtnText}>{conversionResult.downloadUri ? 'Open Downloads' : 'My files'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    onPress={() => handleShareDocx(false)}
+                    onPress={() => handleShareDocx()}
                     style={[styles.shareBtn, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}
                     activeOpacity={0.85}
                   >
@@ -338,7 +320,6 @@ export default function PdfToDocxScreen() {
         <ConversionLimitations theme={theme} type="pdf-to-docx" />
       </ScrollView>
 
-      <BannerAdView />
     </SafeAreaView>
   );
 }

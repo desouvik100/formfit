@@ -13,16 +13,7 @@ import { recordAnalyticsEvent } from '../services/analyticsService.js';
  * Must be mounted last in the middleware chain
  */
 export const errorHandler = (err, req, res, next) => {
-  // Log the error
-  logger.error({
-    err,
-    req: {
-      method: req.method,
-      url: req.url,
-      headers: req.headers,
-      body: req.body
-    }
-  }, 'Error occurred');
+  logger.error({ method: req.method, code: err.code, status: err.statusCode }, 'Request failed');
 
   // If it's an operational error (AppError), send appropriate response
   if (err instanceof AppError) {

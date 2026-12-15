@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -28,9 +29,8 @@ import { compressImageToTarget } from '../../src/services/imageCompressor';
 import { saveExportedFile, shareFile } from '../../src/utils/fileUtils';
 import { toPixels, fromPixels, UNITS, DEFAULT_DPI, DPI_OPTIONS } from '../../src/utils/unitConverter';
 import {
-  trackOperation,
   showRewardedAd,
-  grantSessionFeatureUnlock,
+  hasRewardedAds,
   hasSessionFeatureUnlock,
   subscribeAdState,
 } from '../../src/services/adService';
@@ -42,7 +42,6 @@ const PURPOSE_PRESETS = [
   { id: 'passport', label: 'Passport', w: 3.5, h: 4.5, unit: UNITS.CM, dpi: 300, maxKB: 50, format: 'jpg' },
   { id: 'us_visa', label: 'US visa', w: 2.0, h: 2.0, unit: UNITS.INCH, dpi: 300, maxKB: null, format: 'jpg' },
   { id: 'square', label: 'Square', w: 5.0, h: 5.0, unit: UNITS.CM, dpi: 300, maxKB: null, format: 'jpg' },
-  { id: 'ssc', label: 'SSC', w: 3.5, h: 4.5, unit: UNITS.CM, dpi: 300, maxKB: 50, format: 'jpg' },
   { id: 'custom', label: 'Custom', custom: true },
 ];
 
@@ -77,7 +76,7 @@ let sessionAdvancedOpen = false;
 export default function PhotoStudioScreen() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
-  const { addRecentFile } = useStorage();
+  const { addRecentFile, autoDownload } = useStorage();
   const { isPremium } = usePremium();
   const { getPresetById } = usePresets();
   const params = useLocalSearchParams();
@@ -109,6 +108,8 @@ export default function PhotoStudioScreen() {
 
   const [showAdvanced, setShowAdvanced] = useState(sessionAdvancedOpen);
   const [activeEditorRow, setActiveEditorRow] = useState(null); // 'size' | 'unit' | 'dpi' | 'format' | 'focus' | 'zoom' | null
+  const [video, setVideo] = useState(hasRewardedAds);
+  const [watching, setWatching] = useState(false);
   const [has600DpiSessionPass, setHas600DpiSessionPass] = useState(() =>
     hasSessionFeatureUnlock('dpi_600')
   );
@@ -121,6 +122,7 @@ export default function PhotoStudioScreen() {
 
   useEffect(() => {
     const unsub = subscribeAdState(() => {
+      setVideo(hasRewardedAds());
       setHas600DpiSessionPass(hasSessionFeatureUnlock('dpi_600'));
     });
     return () => {
@@ -148,7 +150,6 @@ export default function PhotoStudioScreen() {
 
         if (p.id === 'preset_india_passport') setSelectedPurposeId('passport');
         else if (p.id === 'preset_us_passport') setSelectedPurposeId('us_visa');
-        else if (p.id === 'preset_upsc_ssc_photo') setSelectedPurposeId('ssc');
         else setSelectedPurposeId('custom');
 
         setProcessedResult(null);
@@ -290,22 +291,17 @@ export default function PhotoStudioScreen() {
   };
 
   const handleWatchRewardedFor600Dpi = async () => {
+    setWatching(true);
     const res = await showRewardedAd();
-    if (res.rewarded || res.unavailable) {
-      grantSessionFeatureUnlock('dpi_600');
+    setWatching(false);
+    if (res.unavailable) Alert.alert('Video unavailable', 'Please try again later.');
+    if (res.rewarded) {
       setHas600DpiSessionPass(true);
       setDpi(600);
       setIsAutoDpi(false);
       switchToCustomFromAdvanced();
       setProcessedResult(null);
-      if (res.unavailable && __DEV__) {
-        Alert.alert(
-          '600 DPI unlocked for session',
-          'Rewarded video preview unavailable in Expo Go; 600 DPI has been unlocked for this session.'
-        );
-      } else {
-        Alert.alert('600 DPI unlocked', '600 DPI export is unlocked for your current session.');
-      }
+      Alert.alert('600 DPI unlocked', 'Enjoy 600 DPI this session and one hour without ads.');
     }
   };
 
@@ -318,13 +314,17 @@ export default function PhotoStudioScreen() {
       return;
     }
 
+    if (watching) return;
+    if (!video) return Alert.alert('600 DPI photo export', 'Pro includes 600 DPI. You can continue at 300 DPI for free.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Compare plans', onPress: () => router.push('/premium') },
+    ]);
     Alert.alert(
       '600 DPI export',
-      'Watch a short ad to unlock 600 DPI for this session, or upgrade to FormFit Pro.',
+      'Watch a video for 600 DPI this session and one hour without ads.',
       [
         { text: 'Keep 300 DPI', style: 'cancel' },
         { text: 'Watch ad', onPress: handleWatchRewardedFor600Dpi },
-        { text: 'Get Pro', onPress: () => router.push('/premium') },
       ]
     );
   };
@@ -414,8 +414,6 @@ export default function PhotoStudioScreen() {
       setPreviewMode('processed');
       setShowExportSheet(true);
 
-      // Show interstitial only after a successful export (frequency-capped inside adService)
-      await trackOperation(null, 'photo_studio');
     } catch (error) {
       Alert.alert('Export failed', error.message || 'Unable to process photo.');
     } finally {
@@ -434,8 +432,6 @@ export default function PhotoStudioScreen() {
           ? 'us_visa_photo'
           : selectedPurposeId === 'square'
           ? 'square_photo'
-          : selectedPurposeId === 'ssc'
-          ? 'ssc_photo'
           : 'photo_resize';
 
       const saved = await saveExportedFile(
@@ -451,11 +447,10 @@ export default function PhotoStudioScreen() {
           ? 'US visa photo'
           : selectedPurposeId === 'square'
           ? 'Square photo'
-          : selectedPurposeId === 'ssc'
-          ? 'SSC photo'
           : 'Resized photo';
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         displayName: displayLabel,
         uri: saved.uri,
@@ -478,14 +473,7 @@ export default function PhotoStudioScreen() {
           'Share photo'
         );
       } else {
-        Alert.alert(
-          'Saved to your device',
-          `${displayLabel} (${saved.sizeFormatted}) is saved in Docs.`,
-          [
-            { text: 'View in Docs', onPress: () => router.push('/(tabs)/files') },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
     } catch (err) {
       Alert.alert('Save failed', err.message);
@@ -1349,11 +1337,11 @@ export default function PhotoStudioScreen() {
               </View>
             )}
 
-            {/* Direct Rewarded Unlock inside Advanced */}
-            {!isPremium && (
+            {/* Optional video */}
+            {!isPremium && (video || has600DpiSessionPass) && (
               <TouchableOpacity
                 onPress={handleWatchRewardedFor600Dpi}
-                disabled={has600DpiSessionPass}
+                disabled={watching || has600DpiSessionPass}
                 activeOpacity={0.8}
                 style={[styles.rewardRowBtn, { backgroundColor: theme.surfaceSubtle, marginTop: 6 }]}
               >
@@ -1370,7 +1358,7 @@ export default function PhotoStudioScreen() {
                 >
                   {has600DpiSessionPass
                     ? '600 DPI unlocked for this session'
-                    : 'Watch an ad to unlock 600 DPI'}
+                    : watching ? 'Loading video…' : 'Watch for 600 DPI this session + 1 hour ad-free'}
                 </Text>
               </TouchableOpacity>
             )}
@@ -1464,7 +1452,7 @@ export default function PhotoStudioScreen() {
                   style={[styles.exportMainBtn, { backgroundColor: ctaBg }]}
                 >
                   <Ionicons name="download-outline" size={17} color={ctaText} />
-                  <Text style={[styles.exportMainBtnText, { color: ctaText }]}>Save to device</Text>
+                  <Text style={[styles.exportMainBtnText, { color: ctaText }]}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity

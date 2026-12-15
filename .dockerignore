@@ -5,7 +5,6 @@ node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-package-lock.json
 yarn.lock
 
 # Environment variables (set via platform)
@@ -76,3 +75,7 @@ Dockerfile
 # Google Service Account files (NEVER include)
 *-service-account.json
 google-credentials.json
+
+frontend/
+**/node_modules/
+.firebase/

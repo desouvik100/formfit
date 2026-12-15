@@ -145,22 +145,7 @@ export const saveExportedFile = async (
     }
   } catch {}
 
-  // Strategy 4: Fallback to sourceUri directly
-  let fallbackSize = 0;
-  try {
-    const res = await fetch(sourceUri);
-    const buf = await res.arrayBuffer();
-    fallbackSize = buf.byteLength || 0;
-  } catch {}
-
-  return {
-    success: true,
-    uri: sourceUri,
-    fileName: destFileName,
-    sizeBytes: fallbackSize,
-    sizeFormatted: formatFileSize(fallbackSize),
-    createdAt: timestamp,
-  };
+  throw new Error('Could not save a permanent copy. Check free space and try again.');
 };
 
 /**

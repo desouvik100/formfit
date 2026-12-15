@@ -11,7 +11,6 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import { PDFDocument } from 'pdf-lib';
 import { formatFileSize } from '../utils/unitConverter';
 import {
-  ensureDirectoryExists,
   uint8ToBase64,
   deleteLocalFile,
 } from '../utils/fileUtils';
@@ -45,27 +44,24 @@ const readFileBytesOrBase64 = async (uri) => {
   throw new Error('Unable to read selected PDF file into memory.');
 };
 
-const writePdfToFile = async (destUri, uint8Bytes, base64String) => {
+export async function writePdfToFile(destUri, bytes) {
+  if (!bytes?.length) throw new Error('The generated PDF is empty.');
   try {
-    if (FileSystem && FileSystem.writeAsStringAsync) {
-      await FileSystem.writeAsStringAsync(destUri, base64String, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-      return destUri;
-    }
-  } catch {}
-
-  try {
-    const { File: ExpoFile } = require('expo-file-system');
-    if (ExpoFile) {
-      const f = new ExpoFile(destUri);
-      await f.write(uint8Bytes);
-      return destUri;
-    }
-  } catch {}
-
+    const { File } = require('expo-file-system');
+    const file = new File(destUri);
+    file.create({ overwrite: true, intermediates: true });
+    await file.write(bytes);
+  } catch {
+    await FileSystem.writeAsStringAsync(destUri, uint8ToBase64(bytes), {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+  }
+  const info = await FileSystem.getInfoAsync(destUri);
+  if (!info.exists || info.size !== bytes.length) {
+    throw new Error('Incomplete PDF. Check available storage and try again.');
+  }
   return destUri;
-};
+}
 
 /**
  * Pick one or multiple PDFs from local device
@@ -346,19 +342,13 @@ export const mergePdfDocuments = async (pdfUris = []) => {
   }
 
   const mergedBytes = await mergedDoc.save();
-  const mergedBase64 = await mergedDoc.saveAsBase64({ dataUri: false });
 
-  await ensureDirectoryExists();
   const outputFileName = `formfit_merged_${Date.now()}.pdf`;
-  const destUri = `${FileSystem.documentDirectory}formfit_exports/${outputFileName}`;
+  const destUri = `${FileSystem.cacheDirectory}${outputFileName}`;
 
-  await writePdfToFile(destUri, mergedBytes, mergedBase64);
+  await writePdfToFile(destUri, mergedBytes);
 
-  let fileSizeBytes = mergedBytes.byteLength || 0;
-  try {
-    const fileInfo = await FileSystem.getInfoAsync(destUri);
-    if (fileInfo.size) fileSizeBytes = fileInfo.size;
-  } catch {}
+  const fileSizeBytes = mergedBytes.byteLength;
 
   return {
     uri: destUri,
@@ -398,19 +388,13 @@ export const splitPdfDocument = async ({ pdfUri, pageIndices = [] }) => {
   copiedPages.forEach((page) => extractedDoc.addPage(page));
 
   const extractedBytes = await extractedDoc.save();
-  const outputBase64 = await extractedDoc.saveAsBase64({ dataUri: false });
 
-  await ensureDirectoryExists();
   const outputFileName = `formfit_split_${Date.now()}.pdf`;
-  const destUri = `${FileSystem.documentDirectory}formfit_exports/${outputFileName}`;
+  const destUri = `${FileSystem.cacheDirectory}${outputFileName}`;
 
-  await writePdfToFile(destUri, extractedBytes, outputBase64);
+  await writePdfToFile(destUri, extractedBytes);
 
-  let fileSizeBytes = extractedBytes.byteLength || 0;
-  try {
-    const fileInfo = await FileSystem.getInfoAsync(destUri);
-    if (fileInfo.size) fileSizeBytes = fileInfo.size;
-  } catch {}
+  const fileSizeBytes = extractedBytes.byteLength;
 
   return {
     uri: destUri,

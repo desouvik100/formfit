@@ -1,3 +1,4 @@
+import { showSaved } from '../../src/services/downloads';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -16,14 +17,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
-import { usePremium } from '../../src/context/PremiumContext';
 import {
   pickImageFromGallery,
   captureImageWithCamera,
 } from '../../src/services/imageProcessor';
 import { processSignature } from '../../src/services/signatureCleaner';
 import { saveExportedFile, shareFile } from '../../src/utils/fileUtils';
-import { trackOperation, showRewardedAd } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import CustomSlider from '../../src/components/common/CustomSlider';
 import ImageFilterBridge from '../../src/components/common/ImageFilterBridge';
@@ -39,8 +38,7 @@ export default function SignatureStudioScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { theme, isDark } = useTheme();
-  const { addRecentFile } = useStorage();
-  const { isPremium } = usePremium();
+  const { addRecentFile, autoDownload } = useStorage();
   const bridgeRef = useRef(null);
 
   const [rawSignature, setRawSignature] = useState(null);
@@ -168,7 +166,8 @@ export default function SignatureStudioScreen() {
         'jpg'
       );
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         uri: saved.uri,
         tool: 'signature',
@@ -182,35 +181,10 @@ export default function SignatureStudioScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'image/jpeg', 'Share Signature');
       } else {
-        Alert.alert(
-          'Signature Saved',
-          `Saved ${saved.fileName} (${saved.sizeFormatted}). Ready for portal upload.`,
-          [
-            {
-              text: 'Save to Downloads / Share',
-              onPress: () => shareFile(saved.uri, 'image/jpeg', 'Save or Share Signature'),
-            },
-            {
-              text: 'View in My Docs',
-              onPress: () => router.push('/(tabs)/files'),
-            },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
 
-      const op = await trackOperation(null, 'signature_clean');
-      if (op?.limitExceeded && !isPremium) {
-        Alert.alert(
-          'Daily Free Limit Reached',
-          'Watch a short video ad for 1 hour unlimited exports or upgrade to FormFit Pro.',
-          [
-            { text: 'OK', style: 'cancel' },
-            { text: 'Watch Ad', onPress: () => showRewardedAd() },
-            { text: 'Go Pro', onPress: () => router.push('/premium') },
-          ]
-        );
-      }
+
     } catch (err) {
       Alert.alert('Save Failed', err.message);
     }
@@ -617,7 +591,7 @@ export default function SignatureStudioScreen() {
                     activeOpacity={0.86}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>Save Signature</Text>
+                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

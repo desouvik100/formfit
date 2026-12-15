@@ -1,3 +1,4 @@
+import { locationLabel } from '../../src/services/downloads';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -25,10 +26,8 @@ import {
 } from '../../src/utils/fileUtils';
 import { base64ToUint8, uint8ToBase64 } from '../../src/utils/zipUtils';
 import { formatFileSize } from '../../src/utils/unitConverter';
-import { trackOperation } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
-import BannerAdView from '../../src/components/ads/BannerAdView';
 import { radius, spacing } from '../../src/theme';
 
 const LEVELS = [
@@ -206,13 +205,12 @@ export default function PdfCompressScreen() {
         intermediates: true,
       }).catch(() => {});
 
-      const b64 = uint8ToBase64(outBytes);
-      await writePdfToFile(destUri, outBytes, b64);
+      await writePdfToFile(destUri, outBytes);
 
       const info = await FileSystem.getInfoAsync(destUri).catch(() => null);
       const finalBytes = info?.size || outBytes.length;
 
-      await addRecentFile({
+      const entry = await addRecentFile({
         fileName,
         displayName: 'Compressed PDF',
         uri: destUri,
@@ -222,9 +220,9 @@ export default function PdfCompressScreen() {
         format: 'pdf',
       });
 
-      await trackOperation(null, 'pdf_compress');
 
       setResult({
+        ...entry,
         uri: destUri,
         fileName,
         sizeBytes: finalBytes,
@@ -474,7 +472,7 @@ export default function PdfCompressScreen() {
               <Card style={{ borderColor: theme.success, borderWidth: 1 }}>
                 <Text style={[styles.resultTitle, { color: theme.text }]}>Compression complete</Text>
                 <Text style={[styles.resultSub, { color: theme.textSecondary }]}>
-                  {selectedPdf.sizeFormatted} → {result.sizeFormatted}
+                  {locationLabel(result)}{'\n'}{selectedPdf.sizeFormatted} → {result.sizeFormatted}
                   {result.savedPct > 0 ? ` (${result.savedPct}% smaller)` : ' (optimized)'}
                 </Text>
 
@@ -505,7 +503,6 @@ export default function PdfCompressScreen() {
         )}
       </ScrollView>
 
-      <BannerAdView />
     </SafeAreaView>
   );
 }

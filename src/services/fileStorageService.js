@@ -37,7 +37,7 @@ export async function storeUploadedFile(file, expectedType, maxSizeBytes) {
     // Get file stats
     const stats = await fs.stat(file.path);
 
-    logger.info(`File validated and stored: ${file.originalname} (${stats.size} bytes)`);
+    logger.info('File validated and stored');
 
     return {
       filePath: file.path,
@@ -96,7 +96,7 @@ export async function fileExists(filePath, maxAgeMs = 3600000) {
     const age = Date.now() - stats.mtimeMs;
 
     if (age > maxAgeMs) {
-      logger.warn(`File expired: ${filePath} (age: ${Math.round(age / 1000)}s)`);
+      logger.warn('File expired');
       return false;
     }
 
@@ -140,13 +140,13 @@ export function formatFileSize(bytes) {
 export async function moveFile(sourcePath, destPath) {
   try {
     await fs.rename(sourcePath, destPath);
-    logger.debug(`File moved: ${sourcePath} -> ${destPath}`);
+    logger.debug('File moved');
   } catch (error) {
     // If rename fails (different filesystem), try copy + delete
     try {
       await fs.copyFile(sourcePath, destPath);
       await deleteFile(sourcePath);
-      logger.debug(`File copied and deleted: ${sourcePath} -> ${destPath}`);
+      logger.debug('File copied and deleted');
     } catch (copyError) {
       logger.error('Failed to move file:', copyError);
       throw new Error(`Failed to move file: ${copyError.message}`);
@@ -160,7 +160,7 @@ export async function moveFile(sourcePath, destPath) {
 export async function copyFile(sourcePath, destPath) {
   try {
     await fs.copyFile(sourcePath, destPath);
-    logger.debug(`File copied: ${sourcePath} -> ${destPath}`);
+    logger.debug('File copied');
   } catch (error) {
     logger.error('Failed to copy file:', error);
     throw new Error(`Failed to copy file: ${error.message}`);

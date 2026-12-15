@@ -142,7 +142,7 @@ export async function convertPdfToDocx(inputPath, outputPath, options = {}) {
   const maxPages = options.maxPages || MAX_PAGES;
 
   try {
-    logger.info(`Converting PDF to DOCX: ${inputPath}`);
+    logger.info('Converting PDF to DOCX');
 
     // Validate PDF file against caller tier limit (25 MB free, 100 MB premium)
     const stats = await fs.stat(inputPath);
@@ -174,7 +174,7 @@ export async function convertPdfToDocx(inputPath, outputPath, options = {}) {
     const outputStats = await fs.stat(outputPath);
     const conversionTime = Date.now() - startTime;
 
-    logger.info(`PDF to DOCX conversion completed: ${outputPath} (${outputStats.size} bytes, ${conversionTime}ms)`);
+    logger.info('PDF to DOCX conversion completed');
 
     return {
       success: true,

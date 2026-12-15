@@ -31,17 +31,24 @@ const resolveSaveFormat = (format = 'jpg') => {
  */
 export const compressImageToTarget = async ({
   sourceUri,
+  dimensions,
   targetKB = 50,
   format = 'jpg',
   enforceMaxKBOnly = false,
   preserveDimensions = false,
   dpi = null,
   onProgress = null,
+  shouldCancel = () => false,
 }) => {
   if (!sourceUri) {
     throw new Error('sourceUri is required for image compression');
   }
 
+  if (!Number.isFinite(targetKB) || targetKB <= 0) throw new Error('Invalid size limit.');
+  const checkCancelled = () => {
+    if (shouldCancel()) throw new Error('Compression cancelled');
+  };
+  checkCancelled();
   const targetBytes = targetKB * 1024;
   const initialInfo = await FileSystem.getInfoAsync(sourceUri);
   const initialSizeBytes = initialInfo.size || 0;
@@ -50,21 +57,15 @@ export const compressImageToTarget = async ({
   const isPng = normalizedFmt === 'png';
   const saveFormat = resolveSaveFormat(normalizedFmt);
 
-  // Probe true post-EXIF dimensions
-  let origWidth = 1200;
-  let origHeight = 1200;
-  try {
+  // Normalized picker output already has post-rotation dimensions.
+  let { width: origWidth, height: origHeight } = dimensions || {};
+  if (!(origWidth > 0 && origHeight > 0)) {
     const probe = await ImageManipulator.manipulateAsync(sourceUri, [], {
-      compress: 1.0,
-      format: ImageManipulator.SaveFormat.JPEG,
+      compress: 1, format: ImageManipulator.SaveFormat.JPEG,
     });
-    if (probe.width) origWidth = probe.width;
-    if (probe.height) origHeight = probe.height;
-    if (probe.uri && probe.uri !== sourceUri) {
-      deleteLocalFile(probe.uri).catch(() => {});
-    }
-  } catch (err) {
-    console.warn('Could not probe original dimensions:', err);
+    origWidth = probe.width;
+    origHeight = probe.height;
+    if (probe.uri !== sourceUri) deleteLocalFile(probe.uri).catch(() => {});
   }
 
   const srcLower = sourceUri.toLowerCase();
@@ -93,24 +94,29 @@ export const compressImageToTarget = async ({
     }
     const postInfo = await FileSystem.getInfoAsync(fastUri);
     const finalBytes = postInfo.size || initialSizeBytes;
-    return {
-      uri: fastUri,
-      sizeBytes: finalBytes,
-      sizeFormatted: formatFileSize(finalBytes),
-      initialSizeBytes,
-      initialSizeFormatted: formatFileSize(initialSizeBytes),
-      qualityUsed: 1.0,
-      percentReduced: 0,
-      achieved: finalBytes <= targetBytes,
-      width: origWidth,
-      height: origHeight,
-      targetKB,
-      dpi: normalizedFmt === 'webp' ? null : dpi || null,
-    };
+    if (finalBytes <= targetBytes) {
+      return {
+        uri: fastUri,
+        sizeBytes: finalBytes,
+        sizeFormatted: formatFileSize(finalBytes),
+        initialSizeBytes,
+        initialSizeFormatted: formatFileSize(initialSizeBytes),
+        qualityUsed: 1.0,
+        percentReduced: 0,
+        achieved: finalBytes <= targetBytes,
+        width: origWidth,
+        height: origHeight,
+        targetKB,
+        dpi: normalizedFmt === 'webp' ? null : dpi || null,
+      };
+    }
+    if (fastUri !== sourceUri) await deleteLocalFile(fastUri).catch(() => {});
+
   }
 
   const tempUrisToCleanup = [];
   const runManipulate = async (scale, qualityVal) => {
+    checkCancelled();
     const actions = [];
     if (scale < 0.995) {
       const targetW = Math.max(48, Math.round(origWidth * scale));
@@ -120,11 +126,14 @@ export const compressImageToTarget = async ({
       compress: isPng ? 1.0 : qualityVal,
       format: saveFormat,
     });
+    if (!res.uri || res.uri === sourceUri) throw new Error('Unable to create a compressed copy.');
     tempUrisToCleanup.push(res.uri);
+    checkCancelled();
     if (dpi) {
       await embedImageDpiOnFile(res.uri, normalizedFmt, dpi);
     }
     const info = await FileSystem.getInfoAsync(res.uri);
+    if (!info.size) throw new Error('Unable to measure the compressed image.');
     return {
       uri: res.uri,
       sizeBytes: info.size || 0,
@@ -137,7 +146,7 @@ export const compressImageToTarget = async ({
   // Scale ladder starts at 1.0 (full resolution!) unless image is massive vs tiny target
   const rawRatio = initialSizeBytes > 0 ? targetBytes / initialSizeBytes : 0.5;
   const candidateScales = preserveDimensions
-    ? [1.0, 0.85, 0.7]
+    ? [1.0]
     : isPng
     ? [1.0, 0.78, 0.6, 0.45, 0.34, 0.25, 0.18]
     : rawRatio < 0.04
@@ -147,91 +156,95 @@ export const compressImageToTarget = async ({
   let bestResult = null;
   let smallestCandidate = null;
   let progressTick = 0;
-  const estimatedTotal = isPng ? candidateScales.length : 10;
+  const estimatedTotal = candidateScales.length + (isPng ? 0 : 7);
 
-  for (let sIdx = 0; sIdx < candidateScales.length; sIdx++) {
-    const scale = candidateScales[sIdx];
+  let outputUri;
+  try {
+    for (let sIdx = 0; sIdx < candidateScales.length; sIdx++) {
+      const scale = candidateScales[sIdx];
 
-    if (isPng) {
+      if (isPng) {
+        progressTick++;
+        onProgress?.(Math.min(progressTick, estimatedTotal), estimatedTotal);
+        const cand = await runManipulate(scale, 1.0);
+        if (!smallestCandidate || cand.sizeBytes < smallestCandidate.sizeBytes) {
+          smallestCandidate = cand;
+        }
+        if (cand.sizeBytes <= targetBytes) {
+          bestResult = cand;
+          break;
+        }
+        continue;
+      }
+
+      // Fast viability probe at minimum readable JPEG quality (0.14) before investing binary steps
       progressTick++;
       onProgress?.(Math.min(progressTick, estimatedTotal), estimatedTotal);
-      const cand = await runManipulate(scale, 1.0);
-      if (!smallestCandidate || cand.sizeBytes < smallestCandidate.sizeBytes) {
-        smallestCandidate = cand;
+      const minProbe = await runManipulate(scale, 0.14);
+      if (!smallestCandidate || minProbe.sizeBytes < smallestCandidate.sizeBytes) {
+        smallestCandidate = minProbe;
       }
-      if (cand.sizeBytes <= targetBytes) {
-        bestResult = cand;
+      if (minProbe.sizeBytes > targetBytes) {
+        // Cannot hit target at this resolution even at q=0.14; step down scale immediately
+        continue;
+      }
+
+      // Also test high quality (0.94) once at this viable resolution
+      onProgress?.(++progressTick, estimatedTotal);
+      const maxProbe = await runManipulate(scale, 0.94);
+      if (!smallestCandidate || maxProbe.sizeBytes < smallestCandidate.sizeBytes) {
+        smallestCandidate = maxProbe;
+      }
+      if (maxProbe.sizeBytes <= targetBytes) {
+        bestResult = maxProbe;
         break;
       }
-      continue;
-    }
 
-    // Fast viability probe at minimum readable JPEG quality (0.14) before investing binary steps
-    progressTick++;
-    onProgress?.(Math.min(progressTick, estimatedTotal), estimatedTotal);
-    const minProbe = await runManipulate(scale, 0.14);
-    if (!smallestCandidate || minProbe.sizeBytes < smallestCandidate.sizeBytes) {
-      smallestCandidate = minProbe;
-    }
-    if (minProbe.sizeBytes > targetBytes && sIdx < candidateScales.length - 1) {
-      // Cannot hit target at this resolution even at q=0.14; step down scale immediately
-      continue;
-    }
+      // Track the highest quality that fits, even when file sizes tie.
+      let lowQ = 0.14;
+      let highQ = 0.94;
+      bestResult = minProbe.sizeBytes <= targetBytes ? minProbe : null;
 
-    // Also test high quality (0.94) once at this viable resolution
-    const maxProbe = await runManipulate(scale, 0.94);
-    if (!smallestCandidate || maxProbe.sizeBytes < smallestCandidate.sizeBytes) {
-      smallestCandidate = maxProbe;
-    }
-    if (maxProbe.sizeBytes <= targetBytes) {
-      bestResult = maxProbe;
-      break;
-    }
+      for (let step = 0; step < 6; step++) {
+        progressTick++;
+        onProgress?.(Math.min(progressTick, estimatedTotal), estimatedTotal);
+        const midQ = (lowQ + highQ) / 2;
+        const cand = await runManipulate(scale, midQ);
+        if (!smallestCandidate || cand.sizeBytes < smallestCandidate.sizeBytes) {
+          smallestCandidate = cand;
+        }
 
-    // 6-step precision binary search between 0.14 and 0.94 to land right under targetBytes
-    let lowQ = 0.14;
-    let highQ = 0.94;
-    bestResult = minProbe.sizeBytes <= targetBytes ? minProbe : null;
+        if (cand.sizeBytes <= targetBytes) {
+          if (!bestResult || cand.quality > bestResult.quality) {
+            bestResult = cand;
+          }
+          lowQ = midQ;
+        } else {
+          if (!enforceMaxKBOnly && !bestResult) {
+            bestResult = cand;
+          }
+          highQ = midQ;
+        }
 
-    for (let step = 0; step < 6; step++) {
-      progressTick++;
-      onProgress?.(Math.min(progressTick, estimatedTotal), estimatedTotal);
-      const midQ = (lowQ + highQ) / 2;
-      const cand = await runManipulate(scale, midQ);
-      if (!smallestCandidate || cand.sizeBytes < smallestCandidate.sizeBytes) {
-        smallestCandidate = cand;
+        if (bestResult && Math.abs(targetBytes - bestResult.sizeBytes) / targetBytes < 0.005) {
+          break;
+        }
       }
 
-      if (cand.sizeBytes <= targetBytes) {
-        if (!bestResult || cand.sizeBytes > bestResult.sizeBytes) {
-          bestResult = cand;
-        }
-        lowQ = midQ;
-      } else {
-        if (!enforceMaxKBOnly && !bestResult) {
-          bestResult = cand;
-        }
-        highQ = midQ;
-      }
-
-      if (bestResult && Math.abs(targetBytes - bestResult.sizeBytes) / targetBytes < 0.03) {
+      if (bestResult && (!enforceMaxKBOnly || bestResult.sizeBytes <= targetBytes)) {
         break;
       }
     }
 
-    if (bestResult && (!enforceMaxKBOnly || bestResult.sizeBytes <= targetBytes)) {
-      break;
+    if (!bestResult || (enforceMaxKBOnly && bestResult.sizeBytes > targetBytes && smallestCandidate)) {
+      bestResult = smallestCandidate;
     }
-  }
 
-  if (!bestResult || (enforceMaxKBOnly && bestResult.sizeBytes > targetBytes && smallestCandidate)) {
-    bestResult = smallestCandidate;
-  }
-
-  // Cleanup unused temp files
-  for (const tempUri of tempUrisToCleanup) {
-    if (bestResult && tempUri !== bestResult.uri && tempUri !== sourceUri) {
-      deleteLocalFile(tempUri).catch(() => {});
+    checkCancelled();
+    outputUri = bestResult.uri;
+  } finally {
+    for (const uri of tempUrisToCleanup) {
+      if (uri !== outputUri && uri !== sourceUri) deleteLocalFile(uri).catch(() => {});
     }
   }
 

@@ -1,235 +1,96 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TextInput,
-  TouchableOpacity,
-  Alert,
-} from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
+import { BACKEND_URL } from '../../src/config/api';
 import { submitFeedback } from '../../src/services/api';
+import { emailFeedback, supportEmail } from '../../src/services/support';
 import Header from '../../src/components/common/Header';
-import Card from '../../src/components/common/Card';
-import Button from '../../src/components/common/Button';
 
-const CATEGORIES = [
-  { id: 'bug', label: 'Bug Report', icon: 'bug-outline' },
-  { id: 'feature', label: 'Feature Request', icon: 'bulb-outline' },
-  { id: 'support', label: 'Support Inquiry', icon: 'help-circle-outline' },
-  { id: 'general', label: 'General Feedback', icon: 'chatbubble-outline' },
+const topics = { bug: 'Report a bug', feature: 'Suggest a tool', support: 'Get help', general: 'Other' };
+const questions = [
+  ['Where are my exports?', 'Open My files in FormFit. With Auto-download on, Android 10 or later also saves a copy in Downloads / FormFit. Use the three dots beside a file to download it again.'],
+  ['Can I work offline?', 'Resize photos, clean signatures and edit PDFs on your phone. Word conversion and purchase verification need an internet connection.'],
+  ['I paid but still see Free', 'Use the Google Play account that made the purchase. Check the payment status, then open Settings → Compare Free and Pro → Restore purchases. If payment is pending, wait for confirmation. Do not pay again.'],
 ];
 
 export default function FeedbackScreen() {
   const { theme } = useTheme();
-  const router = useRouter();
-
-  const [category, setCategory] = useState('bug');
+  const [open, setOpen] = useState(null);
+  const [category, setCategory] = useState('support');
   const [message, setMessage] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const handleSubmit = async () => {
-    if (message.trim().length < 10) {
-      Alert.alert('Message Too Short', 'Please provide at least 10 characters describing your feedback.');
-      return;
-    }
-
+  const [busy, setBusy] = useState(false);
+  const ink = { color: theme.text };
+  const sub = [s.note, { color: theme.textSecondary }];
+  const card = [s.card, { backgroundColor: theme.surface, borderColor: theme.cardBorder }];
+  async function send(byEmail) {
+    if (message.trim().length < 10) return Alert.alert('Add a little detail', 'Write at least 10 characters.');
+    if (busy) return;
+    setBusy(true);
     try {
-      setIsSubmitting(true);
-      const res = await submitFeedback({
-        category,
-        message,
-      });
-
-      Alert.alert(
-        'Thank You!',
-        res.message || 'Your feedback has been submitted successfully to the FormFit engineering team.',
-        [{ text: 'Close', onPress: () => router.back() }]
-      );
-    } catch (err) {
-      Alert.alert('Submission Notice', err.message || 'Unable to reach backend server. Please try again later.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
-      <Header
-        title="Send Feedback"
-        subtitle="Direct diagnostics — zero files uploaded"
-        showBack
-      />
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <Card style={styles.infoCard}>
-          <View style={styles.infoRow}>
-            <Ionicons name="shield-checkmark-outline" size={20} color={theme.primary} />
-            <View style={{ flex: 1, marginLeft: 8 }}>
-              <Text style={[styles.infoTitle, { color: theme.text }]}>Privacy-Preserving Feedback</Text>
-              <Text style={[styles.infoDesc, { color: theme.textSecondary }]}>
-                Feedback only transmits your message and basic device OS model. Your documents, photos and signatures are never transmitted.
-              </Text>
-            </View>
-          </View>
-        </Card>
-
-        {/* Category Picker */}
-        <Text style={[styles.fieldHeading, { color: theme.textSecondary }]}>FEEDBACK CATEGORY</Text>
-        <View style={styles.categoriesGrid}>
-          {CATEGORIES.map((cat) => {
-            const isSelected = category === cat.id;
-            return (
-              <TouchableOpacity
-                key={cat.id}
-                onPress={() => setCategory(cat.id)}
-                activeOpacity={0.75}
-                style={[
-                  styles.categoryCard,
-                  {
-                    backgroundColor: isSelected ? theme.primary : theme.surfaceSubtle,
-                    borderColor: isSelected ? theme.primary : theme.border,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={cat.icon}
-                  size={20}
-                  color={isSelected ? '#FFFFFF' : theme.text}
-                />
-                <Text
-                  style={[
-                    styles.categoryText,
-                    { color: isSelected ? '#FFFFFF' : theme.text },
-                  ]}
-                >
-                  {cat.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+      if (byEmail) return await emailFeedback(topics[category], message);
+      const result = await submitFeedback({ category, message });
+      if (!result?.success) throw Error();
+      setMessage('');
+      Alert.alert('Feedback received', 'Thank you for helping improve FormFit.');
+    } catch {
+      Alert.alert('Feedback could not be confirmed', 'Your message is still here. You can send it by email instead.');
+    } finally { setBusy(false); }
+  }
+  return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+    <Header showBack title="Help and feedback" />
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+        <Text style={[s.heading, ink]}>Quick answers</Text>
+        <View style={card}>{questions.map(([q, a], i) =>
+          <TouchableOpacity key={q} accessibilityRole="button" accessibilityState={{ expanded: open === i }}
+            onPress={() => setOpen(open === i ? null : i)} style={{ paddingVertical: 13 }}>
+            <View style={s.line}><Text style={[s.question, ink]}>{q}</Text>
+              <Ionicons name={open === i ? 'remove' : 'add'} size={20} color={theme.badgeText} /></View>
+            {open === i && <Text style={[sub, { marginTop: 8 }]}>{a}</Text>}
+          </TouchableOpacity>)}</View>
+        <Text style={[s.heading, ink]}>Contact us</Text>
+        <View style={card}>
+          <Text selectable style={[s.address, { color: theme.badgeText }]}>{supportEmail}</Text>
+          <View style={s.topics}>{Object.entries(topics).map(([id, label]) =>
+            <TouchableOpacity key={id} accessibilityRole="button" accessibilityState={{ selected: category === id }}
+              onPress={() => setCategory(id)} style={[s.chip, { backgroundColor: category === id ? '#5836CC' : theme.surfaceSubtle }]}>
+              <Text style={{ color: category === id ? 'white' : theme.text, fontWeight: '600' }}>{label}</Text>
+            </TouchableOpacity>)}</View>
+          <TextInput accessibilityLabel="Feedback" placeholder="What would you like us to know?"
+            placeholderTextColor={theme.textSecondary} multiline maxLength={2000} value={message}
+            editable={!busy} onChangeText={setMessage} style={[s.input, ink, { backgroundColor: theme.surfaceSubtle }]} />
+          <Text style={[sub, { textAlign: 'right' }]}>{message.length} / 2000</Text>
+          <Text style={sub}>Leave out IDs, passwords and payment details. No files are attached.</Text>
+          <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => send(true)} style={s.button}>
+            <Ionicons name="mail-outline" size={19} color="white" /><Text style={s.label}>Open email draft</Text>
+          </TouchableOpacity>
+          <Text style={sub}>Review and send the message in your email app.</Text>
+          {!!BACKEND_URL && <>
+            <TouchableOpacity disabled={busy} style={s.secondary} onPress={() => send(false)}>
+              <Text style={{ color: theme.badgeText, fontWeight: '700' }}>Submit directly to FormFit</Text>
+            </TouchableOpacity>
+            <Text style={sub}>Includes your device model, OS and app version.</Text>
+          </>}
         </View>
-
-        {/* Message Input Field */}
-        <Text style={[styles.fieldHeading, { color: theme.textSecondary }]}>MESSAGE (10 - 2000 CHARACTERS)</Text>
-        <Card style={styles.inputCard}>
-          <TextInput
-            value={message}
-            onChangeText={setMessage}
-            placeholder="Describe the issue or feature in detail..."
-            placeholderTextColor={theme.textMuted}
-            multiline
-            numberOfLines={6}
-            textAlignVertical="top"
-            maxLength={2000}
-            style={[styles.textArea, { color: theme.text }]}
-          />
-          <View style={styles.charCountRow}>
-            <Text style={[styles.charCountText, { color: theme.textMuted }]}>
-              {message.length} / 2000
-            </Text>
-          </View>
-        </Card>
-
-        <Button
-          title="Submit Feedback"
-          variant="primary"
-          size="lg"
-          loading={isSubmitting}
-          icon={<Ionicons name="paper-plane-outline" size={18} color="#FFFFFF" />}
-          onPress={handleSubmit}
-          style={{ marginTop: 20 }}
-        />
       </ScrollView>
-    </SafeAreaView>
-  );
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
-  navBar: {
-    height: 54,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  closeBtn: {
-    padding: 4,
-  },
-  navTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  infoCard: {
-    padding: 12,
-    marginBottom: 20,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  infoTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    marginBottom: 2,
-  },
-  infoDesc: {
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  fieldHeading: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 8,
-    marginLeft: 4,
-  },
-  categoriesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 20,
-  },
-  categoryCard: {
-    width: '48.5%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 8,
-  },
-  categoryText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  inputCard: {
-    padding: 12,
-  },
-  textArea: {
-    height: 140,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  charCountRow: {
-    alignItems: 'flex-end',
-    marginTop: 8,
-  },
-  charCountText: {
-    fontSize: 11,
-  },
+const s = StyleSheet.create({
+  content: { padding: 19, gap: 12, paddingBottom: 60 },
+  heading: { fontSize: 18, fontWeight: '700', marginTop: 6 },
+  card: { padding: 17, borderRadius: 20, borderWidth: 1 },
+  line: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  question: { fontWeight: '600', fontSize: 15, flex: 1 },
+  note: { fontSize: 13, lineHeight: 19 },
+  address: { fontWeight: '600', fontSize: 15 },
+  topics: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 15 },
+  chip: { padding: 12, borderRadius: 14 },
+  input: { minHeight: 124, padding: 14, textAlignVertical: 'top', fontSize: 15, borderRadius: 14, marginBottom: 5 },
+  button: { flexDirection: 'row', gap: 10, backgroundColor: '#5836CC', borderRadius: 14, alignItems: 'center', justifyContent: 'center', padding: 15, marginTop: 16, marginBottom: 8 },
+  label: { color: 'white', fontWeight: '700', fontSize: 16 },
+  secondary: { alignItems: 'center', paddingVertical: 16 },
 });
-

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { showSaved } from '../../src/services/downloads';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,16 +12,14 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
-import { usePremium } from '../../src/context/PremiumContext';
 import { pickImageFromGallery, captureImageWithCamera } from '../../src/services/imageProcessor';
 import { compressImageToTarget, COMPRESSION_PRESETS } from '../../src/services/imageCompressor';
 import { saveExportedFile, shareFile } from '../../src/utils/fileUtils';
 import { formatFileSize } from '../../src/utils/unitConverter';
-import { trackOperation, showRewardedAd } from '../../src/services/adService';
 import Header from '../../src/components/common/Header';
 import Card from '../../src/components/common/Card';
 import CustomSlider from '../../src/components/common/CustomSlider';
@@ -34,13 +33,17 @@ const OUTPUT_FORMATS = [
 
 export default function ImageCompressorScreen() {
   const { theme } = useTheme();
-  const { addRecentFile } = useStorage();
-  const { isPremium } = usePremium();
+  const { addRecentFile, autoDownload } = useStorage();
   const router = useRouter();
 
+  const { kb } = useLocalSearchParams();
+  const requestedKB = COMPRESSION_PRESETS.find(p => String(p.targetKB) === kb)?.targetKB;
+  const operation = useRef(null);
+  const saving = useRef(false);
+  useEffect(()=>()=>{ if (operation.current) operation.current.cancelled = true; },[]);
   const [sourceImage, setSourceImage] = useState(null);
-  const [selectedTargetKB, setSelectedTargetKB] = useState(50);
-  const [customKBInput, setCustomKBInput] = useState('50');
+  const [selectedTargetKB, setSelectedTargetKB] = useState(requestedKB || 50);
+  const [customKBInput, setCustomKBInput] = useState(String(requestedKB || 50));
   const [enforceStrictMax, setEnforceStrictMax] = useState(true);
   const [embed300Dpi, setEmbed300Dpi] = useState(true);
   const [format, setFormat] = useState('jpg');
@@ -64,7 +67,7 @@ export default function ImageCompressorScreen() {
         setCompressionResult(null);
         setPreviewMode('compressed');
         const originalKB = Math.round((picked.sizeBytes || 100000) / 1024);
-        const suggestedKB = Math.max(10, Math.min(500, Math.round(originalKB * 0.4)));
+        const suggestedKB = requestedKB || Math.max(10, Math.min(500, Math.round(originalKB * 0.4)));
         setSelectedTargetKB(suggestedKB);
         setCustomKBInput(String(suggestedKB));
       }
@@ -74,20 +77,21 @@ export default function ImageCompressorScreen() {
   };
 
   const handleSliderChange = (newKB) => {
+    setCompressionResult(null);
     const val = Math.round(newKB);
     setSelectedTargetKB(val);
     setCustomKBInput(String(val));
   };
 
   const handleCustomInput = (text) => {
-    setCustomKBInput(text);
-    const parsed = parseInt(text.replace(/[^0-9]/g, ''), 10);
-    if (!isNaN(parsed) && parsed > 0) {
-      setSelectedTargetKB(Math.min(maxSliderKB, Math.max(5, parsed)));
-    }
+    setCompressionResult(null);
+    const digits = text.replace(/[^0-9]/g, '');
+    setCustomKBInput(digits);
+    setSelectedTargetKB(Number(digits));
   };
 
   const handlePresetTap = (kb) => {
+    setCompressionResult(null);
     setSelectedTargetKB(kb);
     setCustomKBInput(String(kb));
   };
@@ -98,17 +102,23 @@ export default function ImageCompressorScreen() {
       return;
     }
 
-    if (selectedTargetKB < 5) {
-      Alert.alert('Target Too Small', 'Minimum target file size is 5 KB.');
+    if (selectedTargetKB < 5 || selectedTargetKB > maxSliderKB) {
+      Alert.alert('Check your limit', `Enter a size between 5 and ${maxSliderKB} KB.`);
       return;
     }
 
+    if(operation.current) return;
+    const task = {cancelled:false};
+    operation.current = task;
     try {
       setIsCompressing(true);
+      setCompressionResult(null);
       setCompressionProgress({ current: 0, total: 15 });
 
       const result = await compressImageToTarget({
         sourceUri: sourceImage.uri,
+        dimensions: sourceImage,
+        shouldCancel:()=>task.cancelled,
         targetKB: selectedTargetKB,
         format,
         enforceMaxKBOnly: enforceStrictMax,
@@ -116,30 +126,38 @@ export default function ImageCompressorScreen() {
         onProgress: (current, total) => setCompressionProgress({ current, total }),
       });
 
+      if(task.cancelled) return;
       setCompressionResult(result);
       setPreviewMode('compressed');
 
       if (!result.achieved) {
         Alert.alert(
           'Target Size Notice',
-          `The smallest achievable size for ${format.toUpperCase()} without severe distortion is ${result.sizeFormatted}. Try JPG format or raise the KB limit.`
+          `Result: ${result.sizeFormatted}. Check the size against your form before submitting.`
         );
       }
     } catch (err) {
-      Alert.alert('Compression Failed', err.message || 'Unable to compress image.');
+      if (!task.cancelled) Alert.alert('Compression Failed', err.message || 'Unable to compress image.');
     } finally {
+      operation.current=null;
       setIsCompressing(false);
       setCompressionProgress(null);
     }
   };
 
   const handleSaveAndShare = async (doShare = false) => {
-    if (!compressionResult) return;
+    if (!compressionResult || saving.current) return;
+    if (enforceStrictMax && compressionResult.sizeBytes > selectedTargetKB * 1024) {
+      Alert.alert('Over the upload limit', 'Try JPG or increase the limit before saving.');
+      return;
+    }
 
     try {
+      saving.current=true;
       const saved = await saveExportedFile(compressionResult.uri, 'compressed_image', format);
 
-      await addRecentFile({
+      const entry = await addRecentFile({
+        shareOnly: doShare,
         fileName: saved.fileName,
         uri: saved.uri,
         tool: 'compressor',
@@ -155,43 +173,13 @@ export default function ImageCompressorScreen() {
         const mime = format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg';
         await shareFile(saved.uri, mime, `Share ${saved.fileName}`);
       } else {
-        Alert.alert(
-          'Image Saved',
-          `Saved ${saved.fileName} (${saved.sizeFormatted}). Available in My Files.`,
-          [
-            {
-              text: 'Save to Downloads / Share',
-              onPress: () =>
-                shareFile(
-                  saved.uri,
-                  format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg',
-                  `Save ${saved.fileName}`
-                ),
-            },
-            {
-              text: 'View in My Files',
-              onPress: () => router.push('/(tabs)/files'),
-            },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
+        showSaved(entry, router);
       }
 
-      const op = await trackOperation(null, 'image_compress');
-      if (op?.limitExceeded && !isPremium) {
-        Alert.alert(
-          'Daily Free Limit Reached',
-          'Watch a short video ad for 1 hour unlimited exports or upgrade to FormFit Pro.',
-          [
-            { text: 'OK', style: 'cancel' },
-            { text: 'Watch Ad', onPress: () => showRewardedAd() },
-            { text: 'Go Pro', onPress: () => router.push('/premium') },
-          ]
-        );
-      }
+
     } catch (err) {
       Alert.alert('Save Error', err.message);
-    }
+    } finally {saving.current=false;}
   };
 
   const savedDeltaBytes = compressionResult
@@ -202,11 +190,12 @@ export default function ImageCompressorScreen() {
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
         title="Compress Image"
-        subtitle="Exact KB target"
+        subtitle={requestedKB ? `Photo limit · ${requestedKB} KB` : "Choose a photo size limit"}
         showBack
         rightAction={
           sourceImage ? (
             <TouchableOpacity
+              disabled={isCompressing}
               onPress={() => {
                 setSourceImage(null);
                 setCompressionResult(null);
@@ -220,7 +209,13 @@ export default function ImageCompressorScreen() {
         }
       />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      {isCompressing && <TouchableOpacity style={{padding:16}} accessibilityRole="button"
+          onPress={()=>{if(operation.current)operation.current.cancelled=true;}}>
+        <Text style={{textAlign:'center',color:theme.primary,fontWeight:'700'}}>
+          Cancel compression · {Math.floor(100*(compressionProgress?.current || 0)/(compressionProgress?.total || 1))}%
+        </Text>
+      </TouchableOpacity>}
+      <ScrollView pointerEvents={isCompressing ? "none" : "auto"} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {!sourceImage ? (
           <View style={[styles.emptyCard, { backgroundColor: theme.surface }]}>
             <View style={[styles.emptyIconBox, { backgroundColor: theme.badgeBg }]}>
@@ -228,7 +223,7 @@ export default function ImageCompressorScreen() {
             </View>
             <Text style={[styles.emptyTitle, { color: theme.text }]}>Select Image to Optimize</Text>
             <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-              Compress portraits, ID scans, and documents cleanly down to exact portal KB ceilings offline.
+              Choose a photo from your phone or take one. Check the final size before saving.
             </Text>
 
             <View style={styles.emptyActionButtons}>
@@ -443,7 +438,7 @@ export default function ImageCompressorScreen() {
 
               {/* Strict Max KB Toggle */}
               <TouchableOpacity
-                onPress={() => setEnforceStrictMax(!enforceStrictMax)}
+                onPress={() => { setCompressionResult(null); setEnforceStrictMax(!enforceStrictMax); }}
                 style={styles.checkboxRow}
                 activeOpacity={0.7}
               >
@@ -518,7 +513,7 @@ export default function ImageCompressorScreen() {
                   </View>
                   <View style={styles.resultTitleCol}>
                     <Text style={[styles.resultTitle, { color: theme.text }]}>
-                      {compressionResult.achieved ? 'Verified Output Ready' : 'Minimum Size Reached'}
+                      {compressionResult.achieved ? 'Verified Output Ready' : 'Check output size'}
                     </Text>
                     <Text style={[styles.resultSub, { color: theme.textSecondary }]}>
                       {compressionResult.width}×{compressionResult.height} px • {format.toUpperCase()}
@@ -537,7 +532,7 @@ export default function ImageCompressorScreen() {
                         { color: compressionResult.achieved ? theme.success : '#B45309' },
                       ]}
                     >
-                      -{compressionResult.percentReduced}%
+                      {compressionResult.percentReduced < 0 ? '+' : compressionResult.percentReduced > 0 ? '−' : ''}{Math.abs(compressionResult.percentReduced)}%
                     </Text>
                   </View>
                 </View>
@@ -567,7 +562,7 @@ export default function ImageCompressorScreen() {
                   <View style={[styles.warnBox, { backgroundColor: '#FEF3C7' }]}>
                     <Ionicons name="warning-outline" size={16} color="#B45309" />
                     <Text style={styles.warnText}>
-                      Actual output ({compressionResult.sizeFormatted}) could not reach ≤ {selectedTargetKB} KB in {format.toUpperCase()} without extreme distortion.
+                      Result: {compressionResult.sizeFormatted}. Target: {selectedTargetKB} KB. Try another format or adjust your target.
                     </Text>
                   </View>
                 )}
@@ -579,7 +574,7 @@ export default function ImageCompressorScreen() {
                     activeOpacity={0.85}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>Save</Text>
+                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

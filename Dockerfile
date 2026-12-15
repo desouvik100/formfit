@@ -1,7 +1,7 @@
 # Dockerfile for FormFit Backend with LibreOffice
 # Optimized for Render.com, Railway.app, and Fly.io
 
-FROM node:20-bullseye
+FROM node:24-bookworm-slim
 
 # Install LibreOffice and required dependencies
 RUN apt-get update && \
@@ -25,7 +25,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install production dependencies
-RUN npm ci --production --ignore-scripts
+RUN npm ci --omit=dev --ignore-scripts
 
 # Copy application code
 COPY . .
