@@ -26,29 +26,28 @@ const isExternalDocumentUrl = (url) => {
   return /\.(pdf|docx|doc)(\?|$)/i.test(lower);
 };
 
-function LaunchIntro() {
-  const reducedMotion = useReducedMotion();
+function LaunchIntro({ onFinish }) {
   const { width } = useWindowDimensions();
   const scale = Math.min(1, width / 340);
   const progress = useRef(new Animated.Value(0)).current;
-  const [visible, setVisible] = React.useState(true);
+  const [laidOut, setLaidOut] = React.useState(false);
 
   useEffect(() => {
-    if (reducedMotion || !visible) return;
-    const finish = () => setVisible(false);
+    // Never leave the app covered if layout or animation callbacks are interrupted.
+    const fallback = setTimeout(onFinish, 1800);
+    return () => clearTimeout(fallback);
+  }, [onFinish]);
+
+  useEffect(() => {
+    if (!laidOut) return;
     const animation = Animated.timing(progress, {
       toValue: 1, duration: 1400, easing: Easing.linear,
       useNativeDriver: true, isInteraction: false,
     });
-    const fallback = setTimeout(finish, 1800);
-    animation.start(({ finished }) => { if (finished) finish(); });
-    return () => {
-      clearTimeout(fallback);
-      animation.stop();
-    };
-  }, [progress, reducedMotion, visible]);
+    animation.start(({ finished }) => { if (finished) onFinish(); });
+    return () => animation.stop();
+  }, [laidOut, onFinish, progress]);
 
-  if (reducedMotion || !visible) return null;
   const slide = distance => progress.interpolate({
     inputRange: [0.12, 0.58], outputRange: [distance * scale, 0],
     easing: Easing.inOut(Easing.cubic), extrapolate: 'clamp',
@@ -56,7 +55,8 @@ function LaunchIntro() {
   const opacity = progress.interpolate({ inputRange: [0, 0.84, 1], outputRange: [1, 1, 0] });
 
   return (
-    <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+    <Animated.View onLayout={() => setLaidOut(true)} pointerEvents="box-only"
+      accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={[styles.intro, { opacity }]}>
       <Animated.View style={{ flexDirection: 'row', alignItems: 'center', direction: 'ltr',
         transform: [{ translateX: slide(106) }] }}>
@@ -76,6 +76,10 @@ function LaunchIntro() {
 
 function RootNavigation() {
   const { theme, isDark } = useTheme();
+  const reducedMotion = useReducedMotion();
+  const [introDone, setIntroDone] = React.useState(false);
+  const finishIntro = useCallback(() => setIntroDone(true), []);
+  const showingIntro = !reducedMotion && !introDone;
   const { isPremium, isLoading } = usePremium();
   const router = useRouter();
   const handledUrlRef = useRef(null);
@@ -118,8 +122,9 @@ function RootNavigation() {
   }, [isLoading, isPremium]);
 
   return (
-    <>
-      <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={theme.background} />
+    <View style={styles.container}>
+      <StatusBar style={showingIntro || isDark ? 'light' : 'dark'}
+        backgroundColor={showingIntro ? '#4338CA' : theme.background} />
       <Stack
         screenOptions={{
           headerShown: false,
@@ -220,8 +225,8 @@ function RootNavigation() {
           }}
         />
       </Stack>
-      <LaunchIntro />
-    </>
+      {showingIntro && <LaunchIntro onFinish={finishIntro} />}
+    </View>
   );
 }
 
@@ -245,7 +250,8 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   intro: {
-    ...StyleSheet.absoluteFillObject, zIndex: 10, backgroundColor: '#4338CA',
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+    zIndex: 10, backgroundColor: '#4338CA',
     alignItems: 'center', justifyContent: 'center',
   },
   wordmark: { color: '#FFFFFF', fontWeight: '800', letterSpacing: -1 },
