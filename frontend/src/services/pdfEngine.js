@@ -87,28 +87,19 @@ export const pickPdfFiles = async (allowMultiple = true) => {
 
 /**
  * Convert image URI safely to scaled base64 data URI for PDF HTML embedding
- * (Pre-scales huge camera images to max 1650px width to avoid Android WebView OOM crashes)
+ * (Pre-scales huge camera images to max 1650px on the longer edge to avoid Android WebView OOM crashes)
  */
 const prepareImageDataUri = async (imgInput, compressQuality = 0.85, maxEdgePx = 1650) => {
-  const imgUri = typeof imgInput === 'string' ? imgInput : imgInput.uri;
-  const actions = [];
-
-  if (typeof imgInput === 'object' && imgInput.width && imgInput.width > maxEdgePx) {
-    actions.push({ resize: { width: maxEdgePx } });
-  } else if (typeof imgInput === 'string') {
-    try {
-      const probe = await ImageManipulator.manipulateAsync(imgUri, [], {
-        compress: 1.0,
-        format: ImageManipulator.SaveFormat.JPEG,
-      });
-      if (probe.width > maxEdgePx) {
-        actions.push({ resize: { width: maxEdgePx } });
-      }
-      if (probe.uri && probe.uri !== imgUri) {
-        deleteLocalFile(probe.uri).catch(() => {});
-      }
-    } catch {}
+  const imgUri = typeof imgInput === 'string' ? imgInput : imgInput?.uri;
+  if (!imgUri) throw new Error('Choose a readable photo.');
+  let { width, height } = imgInput;
+  if (!width || !height) {
+    const { Image } = require('react-native');
+    ({ width, height } = await new Promise((resolve, reject) =>
+      Image.getSize(imgUri, (w, h) => resolve({ width: w, height: h }), reject)));
   }
+  const edge = width > height ? 'width' : 'height';
+  const actions = Math.max(width, height) > maxEdgePx ? [{ resize: { [edge]: maxEdgePx } }] : [];
 
   const optimized = await ImageManipulator.manipulateAsync(imgUri, actions, {
     compress: compressQuality,
@@ -123,10 +114,8 @@ const prepareImageDataUri = async (imgInput, compressQuality = 0.85, maxEdgePx =
   } catch {
     const bytes = await readFileBytesOrBase64(optimized.uri);
     base64 = typeof bytes === 'string' ? bytes : uint8ToBase64(bytes);
-  }
-
-  if (optimized.uri !== imgUri) {
-    deleteLocalFile(optimized.uri).catch(() => {});
+  } finally {
+    if (optimized.uri !== imgUri) await deleteLocalFile(optimized.uri).catch(() => {});
   }
 
   return `data:image/jpeg;base64,${base64}`;
@@ -240,7 +229,7 @@ export const generatePassportPrintSheet = async ({
     throw new Error('Passport photo URI is required.');
   }
 
-  const dataUri = await prepareImageDataUri(photoUri, 0.96, 1200);
+
   const photoWidthMm = Number((widthCm * 10).toFixed(1));
   const photoHeightMm = Number((heightCm * 10).toFixed(1));
 
@@ -249,6 +238,15 @@ export const generatePassportPrintSheet = async ({
   const pageWidthMm = use4x6 ? 152.4 : 210;
   const pageHeightMm = use4x6 ? 101.6 : 297;
 
+  // Leave enough space for cut marks without clipping the last row.
+  const inset = use4x6 ? 3 : 8;
+  const gap = use4x6 ? 2 : 4;
+  const capacity = (page, size) => Math.floor((page - 2 * inset + gap) / (size + gap));
+  if (!(photoWidthMm > 0 && photoHeightMm > 0 && Number.isInteger(copies) && copies > 0) ||
+      copies > capacity(pageWidthMm, photoWidthMm) * capacity(pageHeightMm, photoHeightMm)) {
+    throw new Error('These photos do not fit on one sheet. Choose A4 or fewer copies.');
+  }
+  const dataUri = await prepareImageDataUri(photoUri, 0.96, 1200);
   const tiles = Array.from({ length: copies })
     .map(
       () => `
@@ -271,12 +269,12 @@ export const generatePassportPrintSheet = async ({
           .sheet {
             width: ${pageWidthMm}mm;
             height: ${pageHeightMm}mm;
-            padding: 8mm;
+            padding: ${inset}mm;
             display: flex;
             flex-wrap: wrap;
             align-content: flex-start;
             justify-content: center;
-            gap: 4mm;
+            gap: ${gap}mm;
           }
           .tile {
             width: ${photoWidthMm}mm;
@@ -375,11 +373,8 @@ export const splitPdfDocument = async ({ pdfUri, pageIndices = [] }) => {
     throw new Error('Please specify at least one page to extract.');
   }
 
-  const zeroIndexed = pageIndices
-    .map((p) => p - 1)
-    .filter((idx) => idx >= 0 && idx < totalPages);
-
-  if (zeroIndexed.length === 0) {
+  const zeroIndexed = pageIndices.map(p => p - 1);
+  if (zeroIndexed.some(idx => !Number.isInteger(idx) || idx < 0 || idx >= totalPages)) {
     throw new Error(`Invalid page range. Document only contains ${totalPages} pages.`);
   }
 

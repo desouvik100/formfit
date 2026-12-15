@@ -4,9 +4,9 @@
 services:
   - type: web
     name: docsahayak-backend
-    env: docker
+    runtime: docker
     dockerfilePath: ./Dockerfile
-    region: oregon  # Change to your preferred region
+    region: singapore
     plan: free  # Change to 'starter' for production
     branch: main  # Production follows reviewed merges. Use a separate service for preview builds.
     healthCheckPath: /api/v1/health
@@ -41,15 +41,15 @@ services:
       - key: LATEST_APP_VERSION
         value: 1.0.0
       - key: PRIVACY_POLICY_URL
-        sync: false
+        value: https://docsahayak-78d8a.web.app/privacy
       - key: TERMS_URL
-        sync: false
+        value: https://docsahayak-78d8a.web.app/terms
 
       # Feature Flags
       - key: FEEDBACK_ENABLED
         value: true
       - key: PREMIUM_VERIFICATION_ENABLED
-        value: true
+        value: false
       - key: MAINTENANCE_MODE
         value: false
 
@@ -75,14 +75,7 @@ services:
       - key: MONGODB_URI
         sync: false
 
-      # Security (Set these manually in Render dashboard)
       - key: CORS_ORIGINS
-        sync: false  # Set manually: https://your-domain.com
-      
-      # Google Play Billing (Set these manually - NEVER commit to git)
+        value: https://docsahayak-78d8a.web.app
       - key: GOOGLE_PLAY_PACKAGE_NAME
-        sync: false  # Set manually: com.souvikde.docsahayak
-      - key: GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL
-        sync: false  # Set manually
-      - key: GOOGLE_PLAY_PRIVATE_KEY
-        sync: false  # Set manually
+        value: com.souvikde.docsahayak

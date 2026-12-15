@@ -1,0 +1,64 @@
+# DocSahayak Android testing
+
+## Free pilot
+
+Keep the Firebase site at https://docsahayak-78d8a.web.app. No new domain is needed. This setup is for small-scale testing. The free server sleeps after inactivity, so allow time for the first Word conversion. Local photo and PDF tools can run without the server.
+
+1. Merge the review branch into main. Open https://cloud.mongodb.com/ and create a separate DocSahayak project. Choose Free (M0), AWS Singapore if available. Skip upgrades and sample data. Create a database user with readWrite on the docsahayak database only. Save its generated password privately.
+2. Copy the Drivers connection string. Specify /docsahayak before the query string and URL-encode special characters in the username and password. Keep this string out of GitHub, chat, Expo variables and screenshots.
+3. Open https://dashboard.render.com/ and create a Blueprint from desouvik100/formfit on main. Check that the plan says Free, the region says Singapore, and there is one web service. Set MONGODB_URI privately in Render. Stop if a paid service is offered.
+4. On the service page use Connect → Outbound. Add the listed ranges under Atlas Network Access for this project. Avoid 0.0.0.0/0. Restart the service after access is active. These ranges may be shared with other customers, so keep authentication enabled and use a unique password.
+5. Open the real Render service URL with /api/v1/health appended. Require data.database to say connected. HTTP 200 alone only shows that Node started. Try an invented two-page document in both directions, then reopen the downloaded files. Test again after the server sleeps.
+6. The service uses temporary disk for uploads and results. A restart can interrupt a conversion. Atlas stores records, including job metadata. Review your privacy disclosure and the regions you use before accepting real user documents. Keep Google Play verification and checkout disabled until credentials and purchase tests are complete.
+
+## Windows test build
+
+Use a short project path, JDK, Android SDK/NDK, Node and npm. After merging, from a clean main branch in PowerShell run
+
+```powershell
+Set-Location C:\doclink
+git pull --ff-only origin main
+Set-Location frontend
+node --experimental-vm-modules --test checks/release.cjs
+```
+
+The checks need installed packages. Use npm.cmd ci if dependencies are missing. Keep your Android Firebase file at frontend/google-services.json. The local builder uses a temporary copy with fresh dependencies and Android files. It leaves your working Android project untouched. With a verified backend, set EXPO_PUBLIC_API_URL in the current shell to the HTTPS service origin without a trailing slash or API path. Leave it unset for an offline test build. The builder deliberately ignores .env files.
+
+```powershell
+node scripts/play-bundle.cjs
+```
+
+The output is frontend/dist/DocSahayak-test-unsigned.aab. Test ads only. Local version code 1 is intended for the first upload. Increment android.versionCode before subsequent uploads. An unsigned bundle cannot go to Play.
+
+## Signing
+
+Check the existing Expo project with npx.cmd eas-cli credentials --platform android and look for any previously used upload certificate under Play Console → App integrity. Check local backups. Never use debug.keystore. If a key already exists, use that key. If it is missing for a published app, use the Play upload key reset process. Never send a key or password in chat.
+
+Only if this is the first registration and there is no previous key, generate one locally and back it up privately. The command prompts for your password.
+
+```powershell
+keytool -genkeypair -keystore "$HOME\docsahayak-upload.p12" -storetype PKCS12 -alias upload -keyalg RSA -keysize 3072 -validity 10000
+```
+
+For the new key above, sign and verify locally. For an existing key, substitute its actual file path and alias. Compare the SHA-256 fingerprint with the upload certificate before uploading.
+
+```powershell
+jarsigner -keystore "$HOME\docsahayak-upload.p12" -signedjar dist/DocSahayak-test.aab dist/DocSahayak-test-unsigned.aab upload
+jarsigner -verify dist/DocSahayak-test.aab
+keytool -printcert -jarfile dist/DocSahayak-test.aab
+```
+
+Alternatively use the existing EAS play-test profile in LAUNCH.md after linking the right Expo project. Choose one signing workflow and keep the same key. Never promote the test build to production.
+
+## Pixel 6a checks
+
+Use non-personal sample files. Verify the final file by opening it in another viewer.
+
+- Resize and compress portrait and landscape photos. Check actual dimensions, bytes, DPI and an impossible size request.
+- Crop a signature. Print 6 standard 35 × 45 mm photos on 4×6 and 8 on A4. Check the final row and print at actual size.
+- Make a two-image PDF, reorder, merge, split and inspect. Try compression on an already compressed PDF. Verify image exports as PNG, JPG and ZIP.
+- Check scan, OCR, background removal, batch processing, masking, watermark, signing and password tools. Try cancellation, a malformed file and low storage.
+- Verify Word conversion consent, download, a scan without selectable text, Hindi and Bengali, loss of network and recovery after a cold start.
+- Verify Downloads/DocSahayak and private mode. Restart with Metro stopped. Check that purchases are unavailable and only test ads appear.
+
+With a phone connected over ADB, run node scripts/capture-play.cjs from frontend and follow the prompts. Check each image for personal information, notification banners, test ads and debug controls. The supplied web-rendered drafts illustrate framing only. Replace them with captures of the final Android build.

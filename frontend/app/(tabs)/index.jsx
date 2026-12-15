@@ -266,21 +266,25 @@ export default function HomeScreen() {
   };
 
   const normalizedSearch = searchQuery.trim().toLowerCase().replace(/(\d)kb/g, '$1 kb');
-
+  const toolIndex = useMemo(() => availableTools.map(tool => ({
+    tool,
+    text: [t(tool.id), tool.title, tool.subtitle, tool.keywords].join(' ').toLowerCase(),
+  })), [t]);
   const searchResults = useMemo(() => {
     if (!normalizedSearch) return [];
-    return availableTools.filter((tool) =>
-      `${t(tool.id)} ${t(tool.id)} ${tool.subtitle} ${tool.keywords}`.toLowerCase().includes(normalizedSearch)
-    );
-  }, [normalizedSearch, t]);
+    const words = normalizedSearch.split(/\s+/);
+    return toolIndex.filter(({ text }) => words.every(word => text.includes(word))).map(row => row.tool);
+  }, [normalizedSearch, toolIndex]);
 
   const continueRecentFiles = useMemo(() => {
     if (!normalizedSearch) return recentFiles.slice(0, 6);
-    return recentFiles
-      .filter((f) =>
-        `${f.fileName || ''} ${getReadableExportTitle(f)}`.toLowerCase().includes(normalizedSearch)
-      )
-      .slice(0, 6);
+    const matches = [];
+    for (const file of recentFiles) {
+      const name = [file.fileName, getReadableExportTitle(file)].join(' ').toLowerCase();
+      if (name.includes(normalizedSearch)) matches.push(file);
+      if (matches.length === 6) break;
+    }
+    return matches;
   }, [recentFiles, normalizedSearch]);
 
   const isImageFormat = (fmt) => {
@@ -486,6 +490,9 @@ export default function HomeScreen() {
         <View style={[styles.searchBar, { backgroundColor: theme.surface }, shadows.subtle]}>
           <Ionicons name="search-outline" size={18} color={theme.primary} />
           <TextInput
+            accessibilityLabel={t('search')}
+            autoCorrect={false}
+            autoCapitalize="none"
             value={searchQuery}
             onChangeText={setSearchQuery}
             placeholder={t("search")}
@@ -494,7 +501,7 @@ export default function HomeScreen() {
             returnKeyType="search"
           />
           {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity accessibilityLabel="Clear search" accessibilityRole="button" onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name="close-circle" size={17} color={theme.textMuted} />
             </TouchableOpacity>
           )}
@@ -526,7 +533,7 @@ export default function HomeScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {normalizedSearch ? (
-          /* LIVE SEARCH RESULTS (BOX GRID + MATCHING RECENT EXPORTS) */
+          /* Search tools and recent exports */
           <>
             <View style={{ marginBottom: 18 }}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('matching')}</Text>
@@ -547,44 +554,25 @@ export default function HomeScreen() {
                   </View>
                 </View>
               ) : (
-                <View style={styles.boxGrid}>
-                  {searchResults.map((tool) => (
-                    <TouchableOpacity
-                      key={tool.id}
-                      activeOpacity={0.85}
-                      onPress={() => router.push(tool.route)}
-                      style={[
-                        styles.gridToolBox,
-                        {
-                          backgroundColor: tool.iconColor,
-                          borderColor: 'rgba(255,255,255,0.22)',
-                        },
-                        shadows.card,
-                      ]}
-                    >
-                      <View style={styles.bentoTopRow}>
-                        <View
-                          style={[
-                            styles.bentoCircleIcon,
-                            { backgroundColor: '#FFFFFF' },
-                          ]}
-                        >
-                          {tool.iconPack === 'mci' ? (
-                            <MaterialCommunityIcons name={tool.icon} size={20} color={tool.iconColor} />
-                          ) : (
-                            <Ionicons name={tool.icon} size={20} color={tool.iconColor} />
-                          )}
+                <View style={{ gap: 8, marginBottom: 18 }}>
+                  {searchResults.map(tool => {
+                    const Icon = tool.iconPack === 'mci' ? MaterialCommunityIcons : Ionicons;
+                    return (
+                      <TouchableOpacity accessibilityRole="button" key={tool.id}
+                        onPress={() => router.push(tool.route)}
+                        style={[styles.resultRow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                        <View style={[styles.bentoCircleIcon, { backgroundColor: tool.bgTint || theme.badgeBg }]}>
+                          <Icon name={tool.icon} size={21} color={tool.iconColor} />
                         </View>
-                        <Ionicons name="arrow-forward" size={16} color="rgba(255,255,255,0.92)" />
-                      </View>
-                      <Text style={[styles.bentoFeatureTitle, { color: '#FFFFFF' }]} numberOfLines={1}>
-                        {t(tool.id)}
-                      </Text>
-                      <Text style={[styles.bentoFeatureSub, { color: 'rgba(255,255,255,0.86)' }]} numberOfLines={1}>
-                        {tool.subtitle}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <Text style={{ color: theme.text, fontSize: 16, fontWeight: '700' }}>{t(tool.id)}</Text>
+                          <Text style={{ color: theme.textSecondary, fontSize: 13 }}>{tool.subtitle}</Text>
+                        </View>
+                        <Ionicons name={isOnline(tool) ? 'cloud-upload-outline' : 'chevron-forward'}
+                          color={theme.textSecondary} size={18} />
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               )}
             </View>
@@ -616,7 +604,7 @@ export default function HomeScreen() {
                     <TouchableOpacity key={item.id} accessibilityRole="button" activeOpacity={0.8}
                       onPress={() => router.push(item.route)}
                       style={[styles.gridToolBox, { backgroundColor: theme.surface, borderColor: theme.border,
-                        flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, minHeight: 64 }]}>
+                        flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 10, minHeight: 64 }]}>
                       <View style={[styles.bentoCircleIcon, { backgroundColor: item.bgTint }]}>
                         {item.iconPack === 'mci' ? <MaterialCommunityIcons name={item.icon} size={19} color={item.iconColor} />
                           : <Ionicons name={item.icon} size={19} color={item.iconColor} />}
@@ -1300,11 +1288,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 14,
   },
-  bentoTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
+  resultRow: {
+    flexDirection: 'row', gap: 12, alignItems: 'center',
+    padding: 14, borderWidth: 1, borderRadius: 16,
   },
   bentoCircleIcon: {
     width: 38,
@@ -1312,16 +1298,6 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  bentoFeatureTitle: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-    marginBottom: 2,
-  },
-  bentoFeatureSub: {
-    fontSize: 11.5,
-    fontWeight: '500',
   },
   // Unified sheet rows
   sheetBlock: {

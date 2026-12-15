@@ -10,6 +10,8 @@ import { promisify } from 'util';
 import fs from 'fs/promises';
 import fsSync from 'fs';
 import path from 'path';
+import os from 'node:os';
+import { pathToFileURL } from 'node:url';
 import StreamZip from 'node-stream-zip';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { logger } from '../config/logger.js';
@@ -70,19 +72,15 @@ async function convertDocxWithLibreOffice(binaryCmd, inputPath, outputPath) {
   const expectedOutputName = inputFileName.replace(/\.(docx?|odt)$/i, '.pdf');
   const tempOutputPath = path.join(outputDir, expectedOutputName);
 
-  const { stdout, stderr } = await execFileAsync(
-    binaryCmd,
-    ['--headless', '--convert-to', 'pdf', '--outdir', outputDir, inputPath],
-    {
-      timeout: CONVERSION_TIMEOUT_MS,
-      maxBuffer: 10 * 1024 * 1024
-    }
-  );
-
-  if (stderr && !stderr.includes('Warning')) {
-    logger.warn('LibreOffice stderr:', stderr);
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'docsahayak-'));
+  try {
+    await execFileAsync(binaryCmd, [
+      '-env:UserInstallation=' + pathToFileURL(profile).href,
+      '--headless', '--convert-to', 'pdf', '--outdir', outputDir, inputPath
+    ], { timeout: CONVERSION_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+  } finally {
+    await fs.rm(profile, { recursive: true, force: true });
   }
-  logger.debug('LibreOffice stdout:', stdout);
 
   await fs.access(tempOutputPath);
   if (tempOutputPath !== outputPath) {
@@ -128,7 +126,9 @@ const sanitizeForPdfWinAnsi = (text = '') =>
     .replace(/\u2022/g, '*')
     .replace(/\u2026/g, '...')
     .replace(/\u00A0/g, ' ')
-    .replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
+    .replace(/[^\n\x20-\x7E\xA0-\xFF]/g, () => {
+      throw new Error('Conversion needs LibreOffice to preserve these characters. Please retry later.');
+    });
 
 /**
  * Extract structured text blocks (headings, bullets, paragraphs) from DOCX OOXML
@@ -182,11 +182,7 @@ async function extractDocxBlocks(inputPath) {
     }
 
     if (blocks.length === 0) {
-      blocks.push({
-        kind: 'body',
-        text: 'Empty Word document (no extractable text content found).',
-        bold: false
-      });
+      throw new Error('Conversion requires a Word document with readable text or LibreOffice.');
     }
 
     return blocks;
@@ -315,14 +311,14 @@ export async function convertDocxToPdf(inputPath, outputPath) {
     const libre = await checkLibreOfficeInstallation();
     if (libre.installed && libre.command) {
       try {
-        logger.info('Converting DOCX to PDF via LibreOffice (');
+        logger.info('Converting DOCX to PDF via LibreOffice');
         return await convertDocxWithLibreOffice(libre.command, inputPath, outputPath);
       } catch (err) {
         if (err.code !== 'ENOENT') {
           if (err.killed || err.signal === 'SIGTERM') {
             throw new Error('Conversion timed out. Document may be too complex or large.');
           }
-          logger.warn(`LibreOffice failed, trying Node vector fallback: ${err.message}`);
+          logger.warn('LibreOffice failed, trying Node vector fallback');
         }
       }
     }

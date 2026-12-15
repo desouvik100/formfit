@@ -13,18 +13,18 @@ import app from '../../src/app.js';
 import { convertDocxToPdf } from '../../src/services/docxToPdfConverter.js';
 
 describe('Legal Pages & Document API', () => {
-  test('GET /privacy serves Privacy Policy HTML', async () => {
+  test('GET /privacy serves Privacy policy HTML', async () => {
     const res = await request(app).get('/privacy').expect(200);
     expect(res.headers['content-type']).toMatch(/text\/html/);
-    expect(res.text).toContain('Privacy Policy');
+    expect(res.text).toContain('Privacy policy');
     expect(res.text).toContain('AdMob');
-    expect(res.text).toContain('Google Play Billing');
+    expect(res.text).toContain('Google Play processes payments');
   });
 
-  test('GET /terms serves Terms of Service HTML', async () => {
+  test('GET /terms serves Terms of use HTML', async () => {
     const res = await request(app).get('/terms').expect(200);
     expect(res.headers['content-type']).toMatch(/text\/html/);
-    expect(res.text).toContain('Terms of Service');
+    expect(res.text).toContain('Terms of use');
   });
 
   test('GET /api/v1/documents/limitations returns limitations payload', async () => {
@@ -59,13 +59,22 @@ describe('Legal Pages & Document API', () => {
     expect(postRes.body.success).toBe(true);
     expect(postRes.body.data.category).toBe('conversion');
 
-    const sumRes = await request(app)
-      .get('/api/v1/analytics/summary')
-      .expect(200);
-
-    expect(sumRes.body.success).toBe(true);
-    expect(sumRes.body.data.byCategory.conversion).toBeGreaterThanOrEqual(1);
-    expect(sumRes.body.data.conversionsByTool.pdf_to_docx).toBeGreaterThanOrEqual(1);
+    const url = '/api/v1/analytics/summary';
+    const previous = process.env.DOCSAHAYAK_METRICS_TOKEN;
+    try {
+      delete process.env.DOCSAHAYAK_METRICS_TOKEN;
+      await request(app).get(url).expect(404);
+      const token = 'x'.repeat(32);
+      process.env.DOCSAHAYAK_METRICS_TOKEN = token;
+      await request(app).get(url).set('Authorization', 'Bearer wrong').expect(401);
+      const sumRes = await request(app).get(url).set('Authorization', 'Bearer ' + token).expect(200);
+      expect(sumRes.body.success).toBe(true);
+      expect(sumRes.body.data.byCategory.conversion).toBeGreaterThanOrEqual(1);
+      expect(sumRes.body.data.conversionsByTool.pdf_to_docx).toBeGreaterThanOrEqual(1);
+    } finally {
+      if (previous === undefined) delete process.env.DOCSAHAYAK_METRICS_TOKEN;
+      else process.env.DOCSAHAYAK_METRICS_TOKEN = previous;
+    }
   });
 
   test('POST /api/v1/analytics/event validates invalid telemetry categories', async () => {

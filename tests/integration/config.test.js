@@ -85,22 +85,22 @@ describe('GET /api/v1/config', () => {
     
     expect(ads).toBeDefined();
     expect(ads.enabled).toBeDefined();
-    expect(ads.strategy).toBe('ad_gated');
+    expect(ads.strategy).toBe('optional_rewarded');
     expect(ads.adGated).toBeDefined();
-    expect(ads.adGated.enabled).toBe(true);
+    expect(ads.adGated.enabled).toBe(false);
+    expect(ads.dailyLimits.adsRequired).toBe(false);
   });
 
-  test('should include ad-gated feature configuration', async () => {
+  test('keeps tools available without mandatory ads', async () => {
     const response = await request(app)
       .get('/api/v1/config')
       .expect(200);
 
-    const { adGated } = response.body.data.ads;
-    
-    expect(adGated.showBeforeFeatureUse).toBe(true);
-    expect(adGated.allowFreeUsesPerDay).toBe(3);
-    expect(adGated.features).toBeDefined();
-    expect(adGated.message).toBeDefined();
+    const { adGated, placement, frequencyBased, timing } = response.body.data.ads;
+    expect(adGated.showBeforeFeatureUse).toBe(false);
+    expect(placement.showAfterSuccessfulOperation).toBe(false);
+    expect(frequencyBased.showAfterOperation).toBe(false);
+    expect(timing.rewardedAdFreeMinutes).toBe(60);
   });
 
   test('should include premium configuration', async () => {
