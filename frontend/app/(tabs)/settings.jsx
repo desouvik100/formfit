@@ -57,7 +57,7 @@ function Options({ choices, current, select }) {
   return <View style={s.options}>{choices.map(({id, label}) =>
     <TouchableOpacity key={id} onPress={() => select(id)} accessibilityRole="button"
       accessibilityState={{ selected: current === id }}
-      style={[s.option, { backgroundColor: current === id ? '#4338CA' : theme.surfaceSubtle }]}>
+      style={[s.option, { backgroundColor: current === id ? theme.primary : theme.surfaceSubtle }]}>
       <Text style={[s.choice, { color: current === id ? '#fff' : theme.text }]}>{label}</Text>
     </TouchableOpacity>)}</View>;
 }
@@ -112,7 +112,8 @@ export default function SettingsScreen() {
   return <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <Text style={[s.pageTitle, { color: theme.text }]}>{t('settings')}</Text>
-      <TouchableOpacity accessibilityRole="button" style={s.plan} onPress={() => router.push('/premium')}>
+      <TouchableOpacity accessibilityRole="button" activeOpacity={0.88} style={s.plan} onPress={() => router.push('/premium')}>
+        <View pointerEvents="none" style={s.planGlow} />
         <View style={s.planTop}>
           <Ionicons name={isPremium ? 'sparkles' : 'layers-outline'} size={24} color="#BEF5DD" />
           <Text style={s.badge}>{isLoading ? 'Checking' : isPremium ? 'Pro active' : 'Current plan'}</Text>
@@ -191,7 +192,8 @@ export default function SettingsScreen() {
 const s = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 110 },
   pageTitle: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8, marginBottom: 18 },
-  plan: { backgroundColor: '#1E1B4B', padding: 21, borderRadius: 24 },
+  plan: { backgroundColor: '#1E1B4B', padding: 21, borderRadius: 24, overflow: 'hidden', position: 'relative', borderWidth: 1, borderColor: 'rgba(165, 180, 252, 0.22)' },
+  planGlow: { position: 'absolute', width: 150, height: 150, borderRadius: 75, backgroundColor: '#6366F1', opacity: 0.22, top: -65, right: -35 },
   planTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   badge: { color: '#C9F8E4', backgroundColor: '#403864', fontWeight: '700', fontSize: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
   planTitle: { color: 'white', fontSize: 25, fontWeight: '800', marginTop: 13 },

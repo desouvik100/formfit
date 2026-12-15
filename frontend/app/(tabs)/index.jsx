@@ -19,6 +19,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
+import * as Haptics from 'expo-haptics';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../src/context/ThemeContext';
 import {
@@ -172,6 +173,12 @@ const ALL_SEARCHABLE_TOOLS = [
 ];
 
 const isOnline = tool => ['pdf-to-docx', 'docx-to-pdf'].includes(tool.id);
+const tapHaptic = () => {
+  try {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)?.catch?.(() => {});
+  } catch {}
+};
+const getToolIconBg = (item, isDark) => (isDark ? `${item.iconColor}26` : item.bgTint);
 const availableTools = ALL_SEARCHABLE_TOOLS.filter(tool => BACKEND_URL || !isOnline(tool));
 const photoTools = ['presets', 'photo-resize', 'passport', 'signature', 'compress', 'img-to-pdf']
   .map(id => availableTools.find(tool => tool.id === id)).filter(Boolean);
@@ -549,9 +556,9 @@ export default function HomeScreen() {
                     const Icon = tool.iconPack === 'mci' ? MaterialCommunityIcons : Ionicons;
                     return (
                       <TouchableOpacity accessibilityRole="button" key={tool.id}
-                        onPress={() => router.push(tool.route)}
-                        style={[styles.resultRow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                        <View style={[styles.bentoCircleIcon, { backgroundColor: tool.bgTint || theme.badgeBg }]}>
+                        onPress={() => { tapHaptic(); router.push(tool.route); }}
+                        style={[styles.resultRow, { backgroundColor: theme.surface, borderColor: theme.cardBorder }, shadows.subtle]}>
+                        <View style={[styles.bentoCircleIcon, { backgroundColor: getToolIconBg(tool, isDark) || theme.badgeBg }]}>
                           <Icon name={tool.icon} size={21} color={tool.iconColor} />
                         </View>
                         <View style={{ flex: 1, gap: 3 }}>
@@ -569,17 +576,22 @@ export default function HomeScreen() {
           </>
         ) : (
           <>
-            <View style={styles.quickPanel}>
+            <View style={[styles.quickPanel, shadows.elevated]}>
+              <View pointerEvents="none" style={styles.quickGlowTop} />
+              <View pointerEvents="none" style={styles.quickGlowBottom} />
               <View style={styles.quickHeading}>
-                <Ionicons name="resize-outline" size={22} color="#B9F5DD" />
+                <View style={styles.quickIconBadge}>
+                  <Ionicons name="resize-outline" size={19} color="#B9F5DD" />
+                </View>
                 <Text style={styles.quickTitle}>{t("fit")}</Text>
               </View>
               <Text style={styles.quickHint}>{t("hint")}</Text>
               <View style={styles.quickRow}>
                 {TARGETS.map(kb => (
                   <TouchableOpacity key={kb} accessibilityRole="button"
+                    activeOpacity={0.82}
                     accessibilityLabel={`Compress photo to at most ${kb} kilobytes`}
-                    onPress={() => router.push({ pathname: '/studio/compressor', params: { kb: String(kb) } })}
+                    onPress={() => { tapHaptic(); router.push({ pathname: '/studio/compressor', params: { kb: String(kb) } }); }}
                     style={styles.quickButton}>
                     <Text style={styles.quickLabel}>{kb} KB</Text>
                   </TouchableOpacity>
@@ -592,29 +604,37 @@ export default function HomeScreen() {
                 <View style={styles.boxGrid}>
                   {(group === 'photoTools' ? photoTools : pdfTools).map(item => (
                     <TouchableOpacity key={item.id} accessibilityRole="button" activeOpacity={0.8}
-                      onPress={() => router.push(item.route)}
-                      style={[styles.gridToolBox, { backgroundColor: theme.surface, borderColor: theme.border,
-                        flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 10, minHeight: 64 }]}>
-                      <View style={[styles.bentoCircleIcon, { backgroundColor: item.bgTint }]}>
+                      onPress={() => { tapHaptic(); router.push(item.route); }}
+                      style={[styles.gridToolBox, { backgroundColor: theme.surface, borderColor: theme.cardBorder,
+                        flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 11, paddingVertical: 11, minHeight: 64 }, shadows.subtle]}>
+                      <View style={[styles.bentoCircleIcon, { backgroundColor: getToolIconBg(item, isDark) }]}>
                         {item.iconPack === 'mci' ? <MaterialCommunityIcons name={item.icon} size={19} color={item.iconColor} />
                           : <Ionicons name={item.icon} size={19} color={item.iconColor} />}
                       </View>
-                      <Text style={{ flex: 1, fontWeight: '700', color: theme.text, fontSize: 14 }}>
-                        {t(item.id)}{isOnline(item) ? ' ↗' : ''}
-                      </Text>
+                      <View style={styles.gridToolTextCol}>
+                        <Text numberOfLines={2} style={{ fontWeight: '700', color: theme.text, fontSize: 13.5, lineHeight: 18 }}>
+                          {t(item.id)}
+                        </Text>
+                      </View>
+                      {isOnline(item) && (
+                        <Ionicons name="cloud-upload-outline" size={14} color={theme.textMuted} />
+                      )}
                     </TouchableOpacity>
                   ))}
                 </View>
               </View>
             ))}
-            <TouchableOpacity accessibilityRole="button" onPress={()=>router.push('/studio/toolbox')}
-              style={{flexDirection:'row',alignItems:'center',gap:12,padding:14,borderRadius:18,backgroundColor:theme.surface,marginBottom:14}}>
-              <Ionicons name="scan-outline" color={theme.primary} size={26}/>
-              <View style={{flex:1}}>
-                <Text style={{fontWeight:'800',fontSize:16,color:theme.text}}>{t('tools')}</Text>
-                <Text style={{color:theme.textSecondary}}>{t('toolHint')}</Text>
+            <TouchableOpacity accessibilityRole="button" activeOpacity={0.84}
+              onPress={() => { tapHaptic(); router.push('/studio/toolbox'); }}
+              style={[styles.toolboxBanner, { backgroundColor: theme.surface, borderColor: theme.cardBorder }, shadows.subtle]}>
+              <View style={[styles.bentoCircleIcon, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : '#E3F6EE' }]}>
+                <Ionicons name="scan-outline" color={isDark ? '#34D399' : '#126650'} size={21} />
               </View>
-              <Ionicons name="chevron-forward" size={18} color={theme.textSecondary}/>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '800', fontSize: 15.5, color: theme.text }}>{t('tools')}</Text>
+                <Text style={{ color: theme.textSecondary, fontSize: 12.5, marginTop: 2 }}>{t('toolHint')}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
             </TouchableOpacity>
           </>
         )}
@@ -703,19 +723,25 @@ export default function HomeScreen() {
                           resizeMode="cover"
                         />
                       ) : (
-                        <View style={styles.miniDocSheet}>
+                        <View style={[styles.miniDocSheet, { backgroundColor: isDark ? '#1E2130' : '#FFFFFF' }]}>
                           <View style={[styles.miniDocLine, { width: '72%', backgroundColor: docAccent }]} />
-                          <View style={[styles.miniDocLine, { width: '90%', backgroundColor: '#CBD5E1' }]} />
-                          <View style={[styles.miniDocLine, { width: '58%', backgroundColor: '#CBD5E1' }]} />
+                          <View style={[styles.miniDocLine, { width: '90%', backgroundColor: isDark ? '#3B4158' : '#CBD5E1' }]} />
+                          <View style={[styles.miniDocLine, { width: '58%', backgroundColor: isDark ? '#3B4158' : '#CBD5E1' }]} />
+                        </View>
+                      )}
+
+                      {!!item.format && (
+                        <View style={styles.recentFormatPill}>
+                          <Text style={styles.recentFormatText}>{item.format.toUpperCase()}</Text>
                         </View>
                       )}
 
                       <TouchableOpacity
                         onPress={() => setSelectedFileAction(item)}
-                        style={styles.recentMoreOverlay}
+                        style={[styles.recentMoreOverlay, { backgroundColor: isDark ? 'rgba(22, 24, 34, 0.88)' : 'rgba(255,255,255,0.88)' }]}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       >
-                        <Ionicons name="ellipsis-horizontal" size={14} color="#111827" />
+                        <Ionicons name="ellipsis-horizontal" size={14} color={isDark ? '#F9FAFB' : '#111827'} />
                       </TouchableOpacity>
                     </View>
 
@@ -1072,13 +1098,74 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     paddingVertical: 0,
   },
-  quickPanel: { backgroundColor: '#241D4B', padding: 16, gap: 10, borderRadius: 20, marginBottom: 22 },
-  quickHeading: { flexDirection: 'row', gap: 9, alignItems: 'center' },
-  quickTitle: { flex: 1, fontSize: 19, fontWeight: '800', color: '#FFFFFF' },
+  quickPanel: {
+    backgroundColor: '#241D4B',
+    padding: 18,
+    gap: 10,
+    borderRadius: 22,
+    marginBottom: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(165, 180, 252, 0.22)',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  quickGlowTop: {
+    position: 'absolute',
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: '#6366F1',
+    opacity: 0.24,
+    top: -62,
+    right: -36,
+  },
+  quickGlowBottom: {
+    position: 'absolute',
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: '#10B981',
+    opacity: 0.14,
+    bottom: -52,
+    left: -24,
+  },
+  quickIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: 'rgba(185, 245, 221, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickHeading: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  quickTitle: { flex: 1, fontSize: 19, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.3 },
   quickHint: { fontSize: 13, lineHeight: 19, color: '#E1DBFF' },
-  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 4 },
-  quickButton: { flexGrow: 1, minWidth: 58, minHeight: 48, borderRadius: 13, backgroundColor: '#D4F8E9', alignItems: 'center', justifyContent: 'center' },
-  quickLabel: { fontSize: 13, fontWeight: '800', color: '#134336' },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  quickButton: {
+    flexGrow: 1,
+    minWidth: 62,
+    minHeight: 46,
+    borderRadius: 13,
+    backgroundColor: '#D4F8E9',
+    borderWidth: 1,
+    borderColor: 'rgba(19, 67, 54, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickLabel: { fontSize: 13.5, fontWeight: '800', color: '#134336' },
+  gridToolTextCol: {
+    flex: 1,
+  },
+  toolboxBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    marginBottom: 16,
+  },
   privacyActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1175,6 +1262,21 @@ const styles = StyleSheet.create({
   miniDocLine: {
     height: 4,
     borderRadius: 2,
+  },
+  recentFormatPill: {
+    position: 'absolute',
+    top: 7,
+    left: 7,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(17, 24, 39, 0.72)',
+  },
+  recentFormatText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   recentMoreOverlay: {
     position: 'absolute',

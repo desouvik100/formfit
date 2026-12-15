@@ -97,7 +97,7 @@ export function LanguagePicker() {
           key={label}
           onPress={() => choose(i)}
           style={{
-            backgroundColor: i === index ? '#4338CA' : theme.surfaceSubtle,
+            backgroundColor: i === index ? theme.primary : theme.surfaceSubtle,
             padding: 12,
             flex: 1,
             borderRadius: 14,

@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
 import { usePremium } from '../../src/context/PremiumContext';
@@ -26,7 +27,7 @@ import {
   processImage,
 } from '../../src/services/imageProcessor';
 import { compressImageToTarget } from '../../src/services/imageCompressor';
-import { saveExportedFile, shareFile } from '../../src/utils/fileUtils';
+import { saveExportedFile, shareFile, deleteLocalFile } from '../../src/utils/fileUtils';
 import { toPixels, fromPixels, UNITS, DEFAULT_DPI, DPI_OPTIONS } from '../../src/utils/unitConverter';
 import {
   showRewardedAd,
@@ -39,10 +40,10 @@ import ImageFilterBridge from '../../src/components/common/ImageFilterBridge';
 import { shadows } from '../../src/theme';
 
 const PURPOSE_PRESETS = [
-  { id: 'passport', label: 'Passport', w: 3.5, h: 4.5, unit: UNITS.CM, dpi: 300, maxKB: 50, format: 'jpg' },
-  { id: 'us_visa', label: 'US visa', w: 2.0, h: 2.0, unit: UNITS.INCH, dpi: 300, maxKB: null, format: 'jpg' },
-  { id: 'square', label: 'Square', w: 5.0, h: 5.0, unit: UNITS.CM, dpi: 300, maxKB: null, format: 'jpg' },
-  { id: 'custom', label: 'Custom', custom: true },
+  { id: 'passport', label: 'Passport', sub: '3.5×4.5 cm · 50 KB', w: 3.5, h: 4.5, unit: UNITS.CM, dpi: 300, maxKB: 50, format: 'jpg' },
+  { id: 'us_visa', label: 'US visa', sub: '2×2 in · 300 DPI', w: 2.0, h: 2.0, unit: UNITS.INCH, dpi: 300, maxKB: null, format: 'jpg' },
+  { id: 'square', label: 'Square', sub: '5×5 cm · 300 DPI', w: 5.0, h: 5.0, unit: UNITS.CM, dpi: 300, maxKB: null, format: 'jpg' },
+  { id: 'custom', label: 'Custom', sub: 'Your size', custom: true },
 ];
 
 const FILE_SIZE_PILLS = [
@@ -53,11 +54,11 @@ const FILE_SIZE_PILLS = [
 ];
 
 const BG_BACKDROPS = [
-  { label: 'White', hex: '#FFFFFF', border: '#CBD5E1' },
-  { label: 'Blue', hex: '#E0F2FE', border: '#7DD3FC' },
-  { label: 'Cream', hex: '#FEF9C3', border: '#FDE047' },
-  { label: 'Slate', hex: '#F1F5F9', border: '#94A3B8' },
-  { label: 'Obsidian', hex: '#0F172A', border: '#334155' },
+  { label: 'White', hex: '#FFFFFF', border: '#CBD5E1', darkCheck: '#0F172A' },
+  { label: 'Blue', hex: '#E0F2FE', border: '#7DD3FC', darkCheck: '#0369A1' },
+  { label: 'Cream', hex: '#FEF9C3', border: '#FDE047', darkCheck: '#A16207' },
+  { label: 'Slate', hex: '#F1F5F9', border: '#94A3B8', darkCheck: '#334155' },
+  { label: 'Obsidian', hex: '#0F172A', border: '#475569', darkCheck: '#FFFFFF' },
 ];
 
 const UNIT_OPTIONS = [
@@ -67,8 +68,17 @@ const UNIT_OPTIONS = [
   { id: UNITS.PX, label: 'px' },
 ];
 
+const MAX_STUDIO_EDGE = 6000;
+const MAX_STUDIO_PIXELS = 12000000;
+
 const clamp01 = (n) => Math.max(0.0, Math.min(1.0, n));
 const clampZoom = (z) => Math.max(1.0, Math.min(2.5, Math.round(z * 100) / 100));
+
+const tapHaptic = () => {
+  try {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)?.catch?.(() => { });
+  } catch { }
+};
 
 // Session-persisted accordion flag
 let sessionAdvancedOpen = false;
@@ -84,6 +94,10 @@ export default function PhotoStudioScreen() {
   const bridgeRef = useRef(null);
   const undoTimerRef = useRef(null);
   const lastTapRef = useRef(0);
+  const processingLockRef = useRef(false);
+  const savingLockRef = useRef(false);
+  const getPresetRef = useRef(getPresetById);
+  getPresetRef.current = getPresetById;
 
   const [selectedImage, setSelectedImage] = useState(null);
   const [selectedPurposeId, setSelectedPurposeId] = useState('passport');
@@ -115,6 +129,7 @@ export default function PhotoStudioScreen() {
   );
 
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [processedResult, setProcessedResult] = useState(null);
   const [previewMode, setPreviewMode] = useState('processed'); // 'processed' | 'original'
   const [showExportSheet, setShowExportSheet] = useState(false);
@@ -131,9 +146,16 @@ export default function PhotoStudioScreen() {
     };
   }, []);
 
+  const invalidateOutput = () => {
+    setProcessedResult((prev) => {
+      if (prev?.uri) deleteLocalFile(prev.uri).catch(() => { });
+      return null;
+    });
+  };
+
   useEffect(() => {
     if (params?.presetId) {
-      const p = getPresetById(params.presetId);
+      const p = getPresetRef.current(params.presetId);
       if (p) {
         setWidthInput(String(p.width));
         setHeightInput(String(p.height));
@@ -152,12 +174,13 @@ export default function PhotoStudioScreen() {
         else if (p.id === 'preset_us_passport') setSelectedPurposeId('us_visa');
         else setSelectedPurposeId('custom');
 
-        setProcessedResult(null);
+        invalidateOutput();
       }
     }
   }, [params?.presetId]);
 
   const handleToggleAdvanced = () => {
+    tapHaptic();
     setShowAdvanced((prev) => {
       const next = !prev;
       sessionAdvancedOpen = next;
@@ -167,46 +190,48 @@ export default function PhotoStudioScreen() {
 
   const resetUndoBanner = () => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    setUndoBackup(null);
+    setUndoBackup((prev) => {
+      if (prev?.processedResult?.uri) {
+        deleteLocalFile(prev.processedResult.uri).catch(() => { });
+      }
+      return null;
+    });
+  };
+
+  const applyNewPhoto = (img) => {
+    resetUndoBanner();
+    invalidateOutput();
+    setSelectedImage(img);
+    setRotateAngle(0);
+    setVerticalFocus(0.22);
+    setHorizontalFocus(0.5);
+    setZoom(1.0);
+    setIsAutoZoom(true);
+    setPreviewMode('processed');
   };
 
   const handlePickGallery = async () => {
+    tapHaptic();
     try {
       const img = await pickImageFromGallery();
-      if (img) {
-        resetUndoBanner();
-        setSelectedImage(img);
-        setProcessedResult(null);
-        setRotateAngle(0);
-        setVerticalFocus(0.22);
-        setHorizontalFocus(0.5);
-        setZoom(1.0);
-        setIsAutoZoom(true);
-      }
+      if (img) applyNewPhoto(img);
     } catch (err) {
       Alert.alert('Permission error', err.message);
     }
   };
 
   const handleCaptureCamera = async () => {
+    tapHaptic();
     try {
       const img = await captureImageWithCamera();
-      if (img) {
-        resetUndoBanner();
-        setSelectedImage(img);
-        setProcessedResult(null);
-        setRotateAngle(0);
-        setVerticalFocus(0.22);
-        setHorizontalFocus(0.5);
-        setZoom(1.0);
-        setIsAutoZoom(true);
-      }
+      if (img) applyNewPhoto(img);
     } catch (err) {
       Alert.alert('Camera error', err.message);
     }
   };
 
   const handlePromptSource = () => {
+    tapHaptic();
     Alert.alert('Choose photo', 'Select a photo from your library or take a new one.', [
       { text: 'Choose from gallery', onPress: handlePickGallery },
       { text: 'Take photo', onPress: handleCaptureCamera },
@@ -216,6 +241,7 @@ export default function PhotoStudioScreen() {
 
   const handleClearWithUndo = () => {
     if (!selectedImage) return;
+    tapHaptic();
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
 
     setUndoBackup({
@@ -231,12 +257,18 @@ export default function PhotoStudioScreen() {
     setRotateAngle(0);
 
     undoTimerRef.current = setTimeout(() => {
-      setUndoBackup(null);
+      setUndoBackup((prev) => {
+        if (prev?.processedResult?.uri) {
+          deleteLocalFile(prev.processedResult.uri).catch(() => { });
+        }
+        return null;
+      });
     }, 5500);
   };
 
   const handleUndoClear = () => {
     if (!undoBackup) return;
+    tapHaptic();
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     setSelectedImage(undoBackup.selectedImage);
     setRotateAngle(undoBackup.rotateAngle);
@@ -248,6 +280,7 @@ export default function PhotoStudioScreen() {
   };
 
   const handleApplyPurpose = (preset) => {
+    tapHaptic();
     setSelectedPurposeId(preset.id);
     if (preset.custom) {
       if (!showAdvanced) {
@@ -267,7 +300,7 @@ export default function PhotoStudioScreen() {
     setIsAutoUnit(true);
     setIsAutoDpi(true);
     setIsAutoFormat(true);
-    setProcessedResult(null);
+    invalidateOutput();
   };
 
   const switchToCustomFromAdvanced = () => {
@@ -277,6 +310,7 @@ export default function PhotoStudioScreen() {
   };
 
   const handleUnitChange = (nextUnit) => {
+    tapHaptic();
     if (nextUnit === selectedUnit) return;
     const curPxW = toPixels(widthInput, selectedUnit, dpi);
     const curPxH = toPixels(heightInput, selectedUnit, dpi);
@@ -287,38 +321,48 @@ export default function PhotoStudioScreen() {
     setSelectedUnit(nextUnit);
     setIsAutoUnit(false);
     switchToCustomFromAdvanced();
-    setProcessedResult(null);
+    invalidateOutput();
   };
 
   const handleWatchRewardedFor600Dpi = async () => {
     setWatching(true);
-    const res = await showRewardedAd();
-    setWatching(false);
-    if (res.unavailable) Alert.alert('Video unavailable', 'Please try again later.');
-    if (res.rewarded) {
-      setHas600DpiSessionPass(true);
-      setDpi(600);
-      setIsAutoDpi(false);
-      switchToCustomFromAdvanced();
-      setProcessedResult(null);
-      Alert.alert('600 DPI unlocked', 'Enjoy 600 DPI this session and one hour without ads.');
+    try {
+      const res = await showRewardedAd();
+      if (res.unavailable) Alert.alert('Video unavailable', 'Please try again later.');
+      if (res.rewarded) {
+        setHas600DpiSessionPass(true);
+        setDpi(600);
+        setIsAutoDpi(false);
+        switchToCustomFromAdvanced();
+        invalidateOutput();
+        Alert.alert('600 DPI unlocked', 'Enjoy 600 DPI this session and one hour without ads.');
+      }
+    } finally {
+      setWatching(false);
     }
   };
 
   const handleSelectDpi = (selectedDpi) => {
+    tapHaptic();
     if (selectedDpi !== 600 || isPremium || has600DpiSessionPass) {
       setDpi(selectedDpi);
       setIsAutoDpi(false);
       switchToCustomFromAdvanced();
-      setProcessedResult(null);
+      invalidateOutput();
       return;
     }
 
     if (watching) return;
-    if (!video) return Alert.alert('600 DPI photo export', 'Pro includes 600 DPI. You can continue at 300 DPI for free.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Compare plans', onPress: () => router.push('/premium') },
-    ]);
+    if (!video) {
+      return Alert.alert(
+        '600 DPI photo export',
+        'Pro includes 600 DPI. You can continue at 300 DPI for free.',
+        [
+          { text: 'Keep editing', style: 'cancel' },
+          { text: 'Compare plans', onPress: () => router.push('/premium') },
+        ]
+      );
+    }
     Alert.alert(
       '600 DPI export',
       'Watch a video for 600 DPI this session and one hour without ads.',
@@ -330,40 +374,56 @@ export default function PhotoStudioScreen() {
   };
 
   const handleRotate = () => {
+    tapHaptic();
     setRotateAngle((prev) => (prev + 90) % 360);
-    setProcessedResult(null);
+    invalidateOutput();
   };
 
+  const handleResetFraming = () => {
+    tapHaptic();
+    setZoom(1.0);
+    setHorizontalFocus(0.5);
+    setVerticalFocus(0.22);
+    setIsAutoZoom(true);
+    invalidateOutput();
+  };
+
+  // Validate numeric dimensions cleanly for both UI feedback and export guard
+  const wNum = parseFloat(widthInput);
+  const hNum = parseFloat(heightInput);
+  const rawPxW = Number.isFinite(wNum) && wNum > 0 ? toPixels(wNum, selectedUnit, dpi) : 0;
+  const rawPxH = Number.isFinite(hNum) && hNum > 0 ? toPixels(hNum, selectedUnit, dpi) : 0;
+
+  let dimensionValidationError = null;
+  if (!Number.isFinite(wNum) || wNum <= 0 || !Number.isFinite(hNum) || hNum <= 0) {
+    dimensionValidationError = 'Width and height must be positive numbers.';
+  } else if (rawPxW < 24 || rawPxH < 24) {
+    dimensionValidationError = `Output too small (${rawPxW} × ${rawPxH} px). Minimum is 24 × 24 px.`;
+  } else if (rawPxW > MAX_STUDIO_EDGE || rawPxH > MAX_STUDIO_EDGE) {
+    dimensionValidationError = `Output (${rawPxW} × ${rawPxH} px) exceeds ${MAX_STUDIO_EDGE} px per side.`;
+  } else if (rawPxW * rawPxH > MAX_STUDIO_PIXELS) {
+    dimensionValidationError = `Output (${rawPxW} × ${rawPxH} px) exceeds the 12 MP studio memory limit.`;
+  }
+
   const handleProcessImage = async () => {
+    if (processingLockRef.current || isProcessing) return;
     if (!selectedImage) {
       handlePromptSource();
       return;
     }
 
-    const wNum = parseFloat(widthInput);
-    const hNum = parseFloat(heightInput);
-
-    if (isNaN(wNum) || wNum <= 0 || isNaN(hNum) || hNum <= 0) {
-      Alert.alert('Invalid size', 'Width and height must be positive numbers.');
+    if (dimensionValidationError) {
+      if (!showAdvanced) {
+        sessionAdvancedOpen = true;
+        setShowAdvanced(true);
+      }
+      setActiveEditorRow('size');
+      Alert.alert('Check dimensions', dimensionValidationError);
       return;
     }
 
-    const outPxW = toPixels(wNum, selectedUnit, dpi);
-    const outPxH = toPixels(hNum, selectedUnit, dpi);
-    if (outPxW < 24 || outPxH < 24) {
-      Alert.alert(
-        'Output too small',
-        `Selected dimensions render to ${outPxW} × ${outPxH} px. Increase width, height, or unit.`
-      );
-      return;
-    }
-    if (outPxW > 6000 || outPxH > 6000) {
-      Alert.alert(
-        'Output too large',
-        `Selected dimensions (${outPxW} × ${outPxH} px) exceed the 6000 px studio limit.`
-      );
-      return;
-    }
+    processingLockRef.current = true;
+    tapHaptic();
 
     try {
       setIsProcessing(true);
@@ -385,54 +445,88 @@ export default function PhotoStudioScreen() {
         canvasBridge: bridgeRef.current,
       });
 
+      const requestedPxW = result.width;
+      const requestedPxH = result.height;
       let targetExceededWarning = null;
+      let dimensionScaledWarning = null;
+
       if (targetMaxKB && result.sizeBytes > targetMaxKB * 1024) {
         const compressed = await compressImageToTarget({
           sourceUri: result.uri,
+          dimensions: { width: result.width, height: result.height },
           targetKB: targetMaxKB,
           format,
           enforceMaxKBOnly: true,
           preserveDimensions: false,
           dpi,
         });
+
+        if (compressed.uri && compressed.uri !== result.uri && result.uri !== selectedImage.uri) {
+          deleteLocalFile(result.uri).catch(() => { });
+        }
+
+        const outW = compressed.width || result.width;
+        const outH = compressed.height || result.height;
+
         result = {
           ...result,
           uri: compressed.uri,
-          width: compressed.width || result.width,
-          height: compressed.height || result.height,
+          width: outW,
+          height: outH,
           sizeBytes: compressed.compressedBytes || compressed.sizeBytes || result.sizeBytes,
           sizeFormatted: compressed.compressedFormatted || compressed.sizeFormatted || result.sizeFormatted,
           targetMaxKB,
         };
+
         if (compressed.achieved === false) {
-          targetExceededWarning = `Compressed as close as possible (${result.sizeFormatted} vs ${targetMaxKB} KB limit). Try JPG format for smaller sizes.`;
+          targetExceededWarning = `Compressed as close as possible (${result.sizeFormatted} vs ${targetMaxKB} KB limit). Try JPG format or slightly smaller dimensions.`;
+        } else if (outW !== requestedPxW || outH !== requestedPxH) {
+          dimensionScaledWarning = `Scaled down to ${outW} × ${outH} px so the file fits within ${targetMaxKB} KB.`;
         }
       }
 
-      const finalResult = { ...result, targetExceededWarning };
-      setProcessedResult(finalResult);
+      if (!result?.uri || !(result.sizeBytes > 0)) {
+        throw new Error('Could not generate a valid output file. Please try again.');
+      }
+
+      const finalResult = {
+        ...result,
+        requestedWidth: requestedPxW,
+        requestedHeight: requestedPxH,
+        targetExceededWarning,
+        dimensionScaledWarning,
+      };
+      setProcessedResult((prev) => {
+        if (prev?.uri && prev.uri !== finalResult.uri) {
+          deleteLocalFile(prev.uri).catch(() => { });
+        }
+        return finalResult;
+      });
       setPreviewMode('processed');
       setShowExportSheet(true);
-
     } catch (error) {
       Alert.alert('Export failed', error.message || 'Unable to process photo.');
     } finally {
+      processingLockRef.current = false;
       setIsProcessing(false);
     }
   };
 
   const handleSaveOrShare = async (doShare = false) => {
-    if (!processedResult) return;
+    if (!processedResult || savingLockRef.current || isSaving) return;
+    savingLockRef.current = true;
+    setIsSaving(true);
+    tapHaptic();
 
     try {
       const purposePrefix =
         selectedPurposeId === 'passport'
           ? 'passport_photo'
           : selectedPurposeId === 'us_visa'
-          ? 'us_visa_photo'
-          : selectedPurposeId === 'square'
-          ? 'square_photo'
-          : 'photo_resize';
+            ? 'us_visa_photo'
+            : selectedPurposeId === 'square'
+              ? 'square_photo'
+              : 'photo_resize';
 
       const saved = await saveExportedFile(
         processedResult.uri,
@@ -444,10 +538,10 @@ export default function PhotoStudioScreen() {
         selectedPurposeId === 'passport'
           ? 'Passport photo'
           : selectedPurposeId === 'us_visa'
-          ? 'US visa photo'
-          : selectedPurposeId === 'square'
-          ? 'Square photo'
-          : 'Resized photo';
+            ? 'US visa photo'
+            : selectedPurposeId === 'square'
+              ? 'Square photo'
+              : 'Resized photo';
 
       const entry = await addRecentFile({
         shareOnly: doShare,
@@ -477,28 +571,31 @@ export default function PhotoStudioScreen() {
       }
     } catch (err) {
       Alert.alert('Save failed', err.message);
+    } finally {
+      savingLockRef.current = false;
+      setIsSaving(false);
     }
   };
 
   // Aspect & cover math
   const lastValidRatioRef = useRef(3.5 / 4.5);
-  const computedPxW = toPixels(widthInput, selectedUnit, dpi);
-  const computedPxH = toPixels(heightInput, selectedUnit, dpi);
+  const computedPxW = rawPxW;
+  const computedPxH = rawPxH;
   if (computedPxW > 0 && computedPxH > 0) {
     lastValidRatioRef.current = Math.max(0.4, Math.min(2.4, computedPxW / computedPxH));
   }
 
   const targetRatio = lastValidRatioRef.current;
-  const maxStageW = 196;
-  const maxStageH = 148;
+  const maxStageW = 204;
+  const maxStageH = 152;
   let previewFrameW = maxStageH * targetRatio;
   let previewFrameH = maxStageH;
   if (previewFrameW > maxStageW) {
     previewFrameW = maxStageW;
     previewFrameH = maxStageW / targetRatio;
   }
-  previewFrameW = Math.max(72, Math.round(previewFrameW));
-  previewFrameH = Math.max(72, Math.round(previewFrameH));
+  previewFrameW = Math.max(74, Math.round(previewFrameW));
+  previewFrameH = Math.max(74, Math.round(previewFrameH));
 
   const isShowingProcessed = Boolean(processedResult && previewMode === 'processed');
   const rotated90 = rotateAngle % 180 !== 0;
@@ -577,7 +674,7 @@ export default function PhotoStudioScreen() {
             );
             setZoom(nextZ);
             setIsAutoZoom(false);
-            setProcessedResult(null);
+            invalidateOutput();
           }
           return;
         }
@@ -592,7 +689,7 @@ export default function PhotoStudioScreen() {
           changed = true;
         }
         if (changed) {
-          setProcessedResult(null);
+          invalidateOutput();
         }
       },
       onPanResponderRelease: (_, gs) => {
@@ -604,7 +701,7 @@ export default function PhotoStudioScreen() {
             setHorizontalFocus(0.5);
             setVerticalFocus(0.22);
             setIsAutoZoom(true);
-            setProcessedResult(null);
+            invalidateOutput();
           }
           lastTapRef.current = now;
         }
@@ -616,54 +713,70 @@ export default function PhotoStudioScreen() {
     })
   ).current;
 
-  const stageBg = isDark ? theme.surface : '#ECECEE';
-  const pillActiveBg = isDark ? 'rgba(59, 130, 246, 0.24)' : '#CFE2FB';
-  const pillActiveText = isDark ? '#93C5FD' : '#1D4ED8';
-  const pillIdleBg = isDark ? theme.surface : '#FFFFFF';
-  const pillIdleBorder = isDark ? theme.cardBorder : '#E5E7EB';
-  const cropOutline = isDark ? '#60A5FA' : '#7CB3F9';
-  const ctaBg = isDark ? '#F9FAFB' : '#09090B';
-  const ctaText = isDark ? '#09090B' : '#FFFFFF';
-
-  const bgRgb = isDark ? '13, 14, 20' : '244, 245, 249';
+  const stageBg = isDark ? theme.surface : '#EEF0F8';
+  const stageBorder = isDark ? theme.cardBorder : '#E0E4F2';
+  const pillActiveBg = theme.badgeBg;
+  const pillActiveText = theme.badgeText;
+  const pillIdleBg = theme.surface;
+  const pillIdleBorder = theme.cardBorder;
+  const cropOutline = theme.primary;
+  const has600Access = isPremium || has600DpiSessionPass;
 
   const unitLabel = UNIT_OPTIONS.find((u) => u.id === selectedUnit)?.label || selectedUnit;
   const faceFocusLabel =
     Math.abs(horizontalFocus - 0.5) > 0.06
       ? 'Custom'
       : verticalFocus < 0.34
-      ? 'Auto (face anchor)'
-      : 'Center';
+        ? 'Auto (face anchor)'
+        : 'Center';
+
+  const isFramingModified =
+    zoom > 1.02 || Math.abs(horizontalFocus - 0.5) > 0.04 || Math.abs(verticalFocus - 0.22) > 0.04;
 
   const toggleEditorRow = (rowKey) => {
+    tapHaptic();
     setActiveEditorRow((prev) => (prev === rowKey ? null : rowKey));
   };
+
+  const hasWarning = Boolean(
+    processedResult?.targetExceededWarning || processedResult?.dimensionScaledWarning
+  );
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
       <Header
         title="Photo studio"
-        subtitle="Resize and crop for forms"
+        subtitle="Resize, frame and check portal limits"
         showBack
         rightAction={
           selectedImage ? (
-            <TouchableOpacity
-              onPress={handleClearWithUndo}
-              style={[styles.headerTrashBtn, { backgroundColor: theme.dangerBg }]}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityLabel="Remove photo"
-            >
-              <Ionicons name="trash-outline" size={18} color={theme.danger} />
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                onPress={handlePromptSource}
+                style={[styles.headerActionBtn, { backgroundColor: theme.surface, borderColor: theme.cardBorder }, shadows.subtle]}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Replace photo"
+              >
+                <Ionicons name="swap-horizontal-outline" size={17} color={theme.text} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleClearWithUndo}
+                style={[styles.headerActionBtn, { backgroundColor: theme.dangerBg, borderColor: 'transparent' }]}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Remove photo"
+              >
+                <Ionicons name="trash-outline" size={17} color={theme.danger} />
+              </TouchableOpacity>
+            </View>
           ) : null
         }
       />
 
       {/* ================================================================= */}
-      {/* 1. FIXED PREVIEW STAGE (NEVER SCROLLS) */}
+      {/* 1. FIXED PREVIEW STAGE */}
       {/* ================================================================= */}
       <View style={styles.fixedPreviewSection}>
-        <View style={[styles.canvasStage, { backgroundColor: stageBg }]}>
+        <View style={[styles.canvasStage, { backgroundColor: stageBg, borderColor: stageBorder }]}>
           <View
             {...(selectedImage && !isShowingProcessed ? stagePanResponder.panHandlers : {})}
             style={styles.stageTouchSurface}
@@ -675,25 +788,27 @@ export default function PhotoStudioScreen() {
                   width: previewFrameW,
                   height: previewFrameH,
                   borderColor: cropOutline,
-                  backgroundColor:
-                    !selectedImage
-                      ? isDark
-                        ? theme.surfaceElevated
-                        : '#FFFFFF'
-                      : isShowingProcessed || fitMode === 'fit'
+                  backgroundColor: !selectedImage
+                    ? isDark
+                      ? theme.surfaceElevated
+                      : '#FFFFFF'
+                    : isShowingProcessed || fitMode === 'fit'
                       ? bgColor
                       : '#FFFFFF',
                 },
+                shadows.card,
               ]}
             >
               {!selectedImage ? (
                 <TouchableOpacity
                   onPress={handlePromptSource}
-                  activeOpacity={0.8}
+                  activeOpacity={0.82}
                   style={styles.emptyFrameTouch}
                 >
-                  <Ionicons name="person-outline" size={32} color={theme.textMuted} />
-                  <Text style={[styles.tapUploadHint, { color: theme.textMuted }]}>Tap to add photo</Text>
+                  <View style={[styles.emptyAvatarRing, { backgroundColor: theme.badgeBg }]}>
+                    <Ionicons name="person-outline" size={24} color={theme.badgeText} />
+                  </View>
+                  <Text style={[styles.tapUploadHint, { color: theme.text }]}>Add photo</Text>
                 </TouchableOpacity>
               ) : isShowingProcessed ? (
                 <Image
@@ -734,7 +849,7 @@ export default function PhotoStudioScreen() {
                 </View>
               )}
 
-              {showBiometricGuide && (
+              {showBiometricGuide && !isShowingProcessed && (
                 <View style={styles.biometricGuideOverlay} pointerEvents="none">
                   <View style={styles.biometricOval} />
                   <View style={styles.biometricCrownLine} />
@@ -744,40 +859,46 @@ export default function PhotoStudioScreen() {
             </View>
           </View>
 
-          {/* Top-Left Compare Pill when exported */}
-          {processedResult && (
+          {/* Top-Left: Compare Original/Output OR Stage Spec Pill */}
+          {processedResult ? (
             <View
               style={[
                 styles.comparePillTrack,
-                { backgroundColor: isDark ? theme.surfaceElevated : 'rgba(255,255,255,0.92)' },
+                { backgroundColor: isDark ? theme.surfaceElevated : 'rgba(255,255,255,0.94)' },
               ]}
             >
               <TouchableOpacity
-                onPress={() => setPreviewMode('original')}
-                style={[styles.comparePillBtn, previewMode === 'original' && { backgroundColor: pillActiveBg }]}
+                onPress={() => { tapHaptic(); setPreviewMode('original'); }}
+                style={[styles.comparePillBtn, previewMode === 'original' && { backgroundColor: theme.primary }]}
               >
                 <Text
                   style={[
                     styles.comparePillText,
-                    { color: previewMode === 'original' ? pillActiveText : theme.textSecondary },
+                    { color: previewMode === 'original' ? '#FFFFFF' : theme.textSecondary },
                   ]}
                 >
                   Original
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setPreviewMode('processed')}
-                style={[styles.comparePillBtn, previewMode === 'processed' && { backgroundColor: pillActiveBg }]}
+                onPress={() => { tapHaptic(); setPreviewMode('processed'); }}
+                style={[styles.comparePillBtn, previewMode === 'processed' && { backgroundColor: theme.primary }]}
               >
                 <Text
                   style={[
                     styles.comparePillText,
-                    { color: previewMode === 'processed' ? pillActiveText : theme.textSecondary },
+                    { color: previewMode === 'processed' ? '#FFFFFF' : theme.textSecondary },
                   ]}
                 >
                   Output
                 </Text>
               </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={[styles.stageSpecPill, { backgroundColor: isDark ? theme.surfaceElevated : 'rgba(255,255,255,0.92)' }]}>
+              <Text style={[styles.stageSpecText, { color: theme.textSecondary }]}>
+                {widthInput || '0'}×{heightInput || '0'} {unitLabel}
+              </Text>
             </View>
           )}
 
@@ -791,33 +912,38 @@ export default function PhotoStudioScreen() {
               style={[
                 styles.rotateCircleBtn,
                 { backgroundColor: isDark ? theme.surfaceElevated : '#FFFFFF' },
-                !selectedImage && { opacity: 0.55 },
+                !selectedImage && { opacity: 0.45 },
               ]}
             >
               <Ionicons name="refresh-outline" size={16} color={theme.text} />
             </TouchableOpacity>
 
             <TouchableOpacity
-              onPress={() => setShowBiometricGuide((prev) => !prev)}
+              onPress={() => { tapHaptic(); setShowBiometricGuide((prev) => !prev); }}
               activeOpacity={0.8}
               style={[
                 styles.guideTogglePill,
                 {
                   backgroundColor: showBiometricGuide
-                    ? pillActiveBg
+                    ? theme.primary
                     : isDark
-                    ? theme.surfaceElevated
-                    : '#FFFFFF',
+                      ? theme.surfaceElevated
+                      : '#FFFFFF',
                 },
               ]}
             >
+              <Ionicons
+                name={showBiometricGuide ? 'scan-outline' : 'eye-off-outline'}
+                size={13}
+                color={showBiometricGuide ? '#FFFFFF' : theme.textSecondary}
+              />
               <Text
                 style={[
                   styles.guideToggleText,
-                  { color: showBiometricGuide ? pillActiveText : theme.textSecondary },
+                  { color: showBiometricGuide ? '#FFFFFF' : theme.textSecondary },
                 ]}
               >
-                {showBiometricGuide ? 'Guide on' : 'Guide off'}
+                Guide
               </Text>
             </TouchableOpacity>
           </View>
@@ -827,36 +953,140 @@ export default function PhotoStudioScreen() {
             disabled={!processedResult}
             onPress={() => processedResult && setShowExportSheet(true)}
             activeOpacity={0.85}
-            style={[styles.pxBadgePill, { backgroundColor: isDark ? theme.surfaceElevated : '#FFFFFF' }]}
+            style={[
+              styles.pxBadgePill,
+              {
+                backgroundColor: isShowingProcessed
+                  ? hasWarning
+                    ? theme.warningBg
+                    : theme.successBg
+                  : isDark
+                    ? theme.surfaceElevated
+                    : '#FFFFFF',
+              },
+            ]}
           >
-            <Text style={[styles.pxBadgeText, { color: theme.text }]}>
+            <Text
+              style={[
+                styles.pxBadgeText,
+                {
+                  color: isShowingProcessed
+                    ? hasWarning
+                      ? theme.warning
+                      : theme.success
+                    : theme.text,
+                },
+              ]}
+            >
               {isShowingProcessed
-                ? `${processedResult.width} × ${processedResult.height} px · ${processedResult.sizeFormatted}`
-                : `${computedPxW} × ${computedPxH} px`}
+                ? `${processedResult.width}×${processedResult.height} px · ${processedResult.sizeFormatted}`
+                : computedPxW > 0 && computedPxH > 0
+                  ? `${computedPxW} × ${computedPxH} px`
+                  : 'Invalid size'}
             </Text>
           </TouchableOpacity>
 
-          {/* Bottom-Right Gesture Hint / Source Picker */}
+          {/* Bottom-Right: Quick Zoom Capsule OR Gallery/Camera Pills */}
           {selectedImage ? (
-            <Text style={[styles.stageHintCaption, { color: theme.textSecondary }]} pointerEvents="none">
-              {fitMode === 'fill' ? 'Drag and pinch to adjust' : 'Full photo padded'}
-            </Text>
+            !isShowingProcessed && fitMode === 'fill' ? (
+              <View style={[styles.zoomCapsule, { backgroundColor: isDark ? theme.surfaceElevated : '#FFFFFF' }]}>
+                <TouchableOpacity
+                  onPress={() => {
+                    tapHaptic();
+                    setZoom((prev) => clampZoom(prev - 0.2));
+                    setIsAutoZoom(false);
+                    invalidateOutput();
+                  }}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 4 }}
+                  accessibilityLabel="Zoom out"
+                >
+                  <Ionicons name="remove" size={14} color={theme.text} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleResetFraming}
+                  disabled={!isFramingModified}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                  accessibilityLabel="Reset crop framing"
+                >
+                  <Text style={[styles.zoomCapsuleText, { color: isFramingModified ? theme.primary : theme.textSecondary }]}>
+                    {zoom.toFixed(1)}×
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    tapHaptic();
+                    setZoom((prev) => clampZoom(prev + 0.2));
+                    setIsAutoZoom(false);
+                    invalidateOutput();
+                  }}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 6 }}
+                  accessibilityLabel="Zoom in"
+                >
+                  <Ionicons name="add" size={14} color={theme.text} />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <Text style={[styles.stageHintCaption, { color: theme.textSecondary }]} pointerEvents="none">
+                {isShowingProcessed ? 'Tap size badge to save' : 'Full photo padded'}
+              </Text>
+            )
           ) : (
             <View style={styles.stagePickRow}>
-              <TouchableOpacity onPress={handlePickGallery} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-                <Text style={[styles.stagePickLink, { color: pillActiveText }]}>Gallery</Text>
+              <TouchableOpacity
+                onPress={handlePickGallery}
+                style={[styles.stagePickPill, { backgroundColor: theme.surface }]}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Ionicons name="images-outline" size={13} color={theme.primary} />
+                <Text style={[styles.stagePickLink, { color: theme.primary }]}>Gallery</Text>
               </TouchableOpacity>
-              <Text style={{ color: theme.textMuted, fontSize: 11 }}>·</Text>
-              <TouchableOpacity onPress={handleCaptureCamera} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-                <Text style={[styles.stagePickLink, { color: pillActiveText }]}>Camera</Text>
+              <TouchableOpacity
+                onPress={handleCaptureCamera}
+                style={[styles.stagePickPill, { backgroundColor: theme.surface }]}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Ionicons name="camera-outline" size={13} color={theme.primary} />
+                <Text style={[styles.stagePickLink, { color: theme.primary }]}>Camera</Text>
               </TouchableOpacity>
             </View>
           )}
         </View>
+
+        {/* Inline Export Ready Status Strip */}
+        {processedResult && (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => setShowExportSheet(true)}
+            style={[
+              styles.readyBanner,
+              {
+                backgroundColor: hasWarning ? theme.warningBg : theme.successBg,
+                borderColor: hasWarning ? theme.warning : theme.success,
+              },
+            ]}
+          >
+            <Ionicons
+              name={hasWarning ? 'alert-circle' : 'checkmark-circle'}
+              size={18}
+              color={hasWarning ? theme.warning : theme.success}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.readyBannerTitle, { color: theme.text }]}>
+                Ready · {processedResult.sizeFormatted} ({processedResult.width}×{processedResult.height} px · {processedResult.dpi || dpi} DPI)
+              </Text>
+              <Text style={[styles.readyBannerSub, { color: theme.textSecondary }]} numberOfLines={1}>
+                {processedResult.targetExceededWarning ||
+                  processedResult.dimensionScaledWarning ||
+                  'Tap here to save to device or share'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* ================================================================= */}
-      {/* 2. SCROLLABLE SETTINGS AREA BELOW PREVIEW */}
+      {/* 2. SCROLLABLE STUDIO SETTINGS */}
       {/* ================================================================= */}
       <ScrollView
         style={styles.settingsScroll}
@@ -864,48 +1094,58 @@ export default function PhotoStudioScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* What's it for? Horizontal Preset Chips with Right-Edge Fade */}
-        <Text style={[styles.sectionPrompt, { color: theme.textSecondary }]}>What's it for?</Text>
-        <View style={styles.pillsFadeContainer}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.pillsRowContent}
+        {/* 1. Purpose & dimensions */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionPrompt, { color: theme.text }]}>1. Purpose & dimensions</Text>
+          <TouchableOpacity
+            onPress={() => {
+              tapHaptic();
+              router.push('/studio/presets');
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            {PURPOSE_PRESETS.map((preset) => {
-              const active = selectedPurposeId === preset.id;
-              return (
-                <TouchableOpacity
-                  key={preset.id}
-                  onPress={() => handleApplyPurpose(preset)}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.choicePill,
-                    {
-                      backgroundColor: active ? pillActiveBg : pillIdleBg,
-                      borderColor: active ? pillActiveBg : pillIdleBorder,
-                      borderWidth: active ? 0 : 1,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.choicePillText, { color: active ? pillActiveText : theme.text }]}>
-                    {preset.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-
-          <View style={styles.rightFadeWrap} pointerEvents="none">
-            <View style={{ flex: 1, backgroundColor: `rgba(${bgRgb}, 0.15)` }} />
-            <View style={{ flex: 1, backgroundColor: `rgba(${bgRgb}, 0.45)` }} />
-            <View style={{ flex: 1, backgroundColor: `rgba(${bgRgb}, 0.78)` }} />
-            <View style={{ flex: 1, backgroundColor: `rgba(${bgRgb}, 1)` }} />
-          </View>
+            <Text style={[styles.sectionActionLink, { color: theme.primary }]}>Exam presets →</Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Max file size */}
-        <Text style={[styles.sectionPrompt, { color: theme.textSecondary }]}>Max file size</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.purposeScroll}
+        >
+          {PURPOSE_PRESETS.map((preset) => {
+            const active = selectedPurposeId === preset.id;
+            return (
+              <TouchableOpacity
+                key={preset.id}
+                onPress={() => handleApplyPurpose(preset)}
+                activeOpacity={0.82}
+                style={[
+                  styles.purposeCard,
+                  {
+                    backgroundColor: active ? theme.primary : pillIdleBg,
+                    borderColor: active ? theme.primary : pillIdleBorder,
+                  },
+                  shadows.subtle,
+                ]}
+              >
+                <Text style={[styles.purposeLabel, { color: active ? '#FFFFFF' : theme.text }]}>
+                  {preset.label}
+                </Text>
+                <Text style={[styles.purposeSub, { color: active ? '#E0E7FF' : theme.textSecondary }]}>
+                  {preset.sub}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        {/* 2. Max file size */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionPrompt, { color: theme.text }]}>2. Upload size limit</Text>
+          <Text style={[styles.sectionHint, { color: theme.textMuted }]}>Portal ceiling</Text>
+        </View>
+
         <View style={styles.kbPillsWrap}>
           {FILE_SIZE_PILLS.map((opt) => {
             const active = targetMaxKB === opt.value;
@@ -913,17 +1153,18 @@ export default function PhotoStudioScreen() {
               <TouchableOpacity
                 key={opt.label}
                 onPress={() => {
+                  tapHaptic();
                   setTargetMaxKB(opt.value);
-                  setProcessedResult(null);
+                  invalidateOutput();
                 }}
                 activeOpacity={0.8}
                 style={[
                   styles.choicePill,
                   {
                     backgroundColor: active ? pillActiveBg : pillIdleBg,
-                    borderColor: active ? pillActiveBg : pillIdleBorder,
-                    borderWidth: active ? 0 : 1,
+                    borderColor: active ? theme.primary : pillIdleBorder,
                   },
+                  shadows.subtle,
                 ]}
               >
                 <Text style={[styles.choicePillText, { color: active ? pillActiveText : theme.text }]}>
@@ -934,13 +1175,29 @@ export default function PhotoStudioScreen() {
           })}
         </View>
 
-        {/* Framing */}
-        <Text style={[styles.sectionPrompt, { color: theme.textSecondary }]}>Framing</Text>
-        <View style={[styles.segmentedTrack, { backgroundColor: isDark ? theme.surface : '#EEEEF0' }]}>
+        {format === 'png' && targetMaxKB !== null && targetMaxKB <= 50 && (
+          <View style={[styles.tipNotice, { backgroundColor: theme.warningBg }]}>
+            <Ionicons name="bulb-outline" size={15} color={theme.warning} />
+            <Text style={[styles.tipNoticeText, { color: theme.textSecondary }]}>
+              PNG files are larger than JPG. Switch to JPG under Advanced if you need under {targetMaxKB} KB at full resolution.
+            </Text>
+          </View>
+        )}
+
+        {/* 3. Framing & backdrop */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionPrompt, { color: theme.text }]}>3. Framing & backdrop</Text>
+          <Text style={[styles.sectionHint, { color: theme.textMuted }]}>
+            {fitMode === 'fill' ? 'Drag or pinch preview' : 'Adds margin color'}
+          </Text>
+        </View>
+
+        <View style={[styles.segmentedTrack, { backgroundColor: isDark ? theme.surface : '#EAECEF', borderColor: theme.cardBorder }]}>
           <TouchableOpacity
             onPress={() => {
+              tapHaptic();
               setFitMode('fill');
-              setProcessedResult(null);
+              invalidateOutput();
             }}
             activeOpacity={0.85}
             style={[
@@ -951,6 +1208,11 @@ export default function PhotoStudioScreen() {
               ],
             ]}
           >
+            <Ionicons
+              name="crop-outline"
+              size={15}
+              color={fitMode === 'fill' ? theme.primary : theme.textSecondary}
+            />
             <Text
               style={[
                 styles.segmentedText,
@@ -963,8 +1225,9 @@ export default function PhotoStudioScreen() {
 
           <TouchableOpacity
             onPress={() => {
+              tapHaptic();
               setFitMode('fit');
-              setProcessedResult(null);
+              invalidateOutput();
             }}
             activeOpacity={0.85}
             style={[
@@ -975,6 +1238,11 @@ export default function PhotoStudioScreen() {
               ],
             ]}
           >
+            <Ionicons
+              name="expand-outline"
+              size={15}
+              color={fitMode === 'fit' ? theme.primary : theme.textSecondary}
+            />
             <Text
               style={[
                 styles.segmentedText,
@@ -987,42 +1255,59 @@ export default function PhotoStudioScreen() {
         </View>
 
         {fitMode === 'fit' && (
-          <View style={styles.backdropInlineRow}>
+          <View style={[styles.backdropInlineRow, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
             <Text style={[styles.backdropInlineLabel, { color: theme.textSecondary }]}>Margin fill</Text>
             <View style={styles.backdropDots}>
-              {BG_BACKDROPS.map((bd) => (
-                <TouchableOpacity
-                  key={bd.hex}
-                  onPress={() => {
-                    setBgColor(bd.hex);
-                    setProcessedResult(null);
-                  }}
-                  style={[
-                    styles.backdropDot,
-                    {
-                      backgroundColor: bd.hex,
-                      borderColor: bgColor === bd.hex ? pillActiveText : bd.border,
-                      borderWidth: bgColor === bd.hex ? 2.5 : 1,
-                    },
-                  ]}
-                />
-              ))}
+              {BG_BACKDROPS.map((bd) => {
+                const selected = bgColor === bd.hex;
+                return (
+                  <TouchableOpacity
+                    key={bd.hex}
+                    accessibilityLabel={`${bd.label} background`}
+                    onPress={() => {
+                      tapHaptic();
+                      setBgColor(bd.hex);
+                      invalidateOutput();
+                    }}
+                    style={[
+                      styles.backdropDot,
+                      {
+                        backgroundColor: bd.hex,
+                        borderColor: selected ? theme.primary : bd.border,
+                        borderWidth: selected ? 2.5 : 1,
+                      },
+                    ]}
+                  >
+                    {selected && <Ionicons name="checkmark" size={13} color={bd.darkCheck} />}
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </View>
         )}
 
-        {/* Collapsed-by-default Advanced Accordion */}
+        {/* 4. Advanced Accordion */}
         <TouchableOpacity
           onPress={handleToggleAdvanced}
-          activeOpacity={0.8}
+          activeOpacity={0.82}
           style={[
             styles.advancedHeaderCard,
-            { backgroundColor: pillIdleBg, borderColor: pillIdleBorder },
+            { backgroundColor: pillIdleBg, borderColor: dimensionValidationError ? theme.danger : pillIdleBorder },
+            shadows.subtle,
           ]}
         >
           <View style={styles.advancedHeaderLeft}>
-            <Ionicons name="options-outline" size={16} color={theme.text} />
-            <Text style={[styles.advancedHeaderTitle, { color: theme.text }]}>Advanced</Text>
+            <View style={[styles.advancedIconBox, { backgroundColor: theme.badgeBg }]}>
+              <Ionicons name="options-outline" size={16} color={theme.badgeText} />
+            </View>
+            <View>
+              <Text style={[styles.advancedHeaderTitle, { color: theme.text }]}>Fine-tune dimensions & DPI</Text>
+              <Text style={[styles.advancedSummaryLine, { color: dimensionValidationError ? theme.danger : theme.textSecondary }]}>
+                {dimensionValidationError
+                  ? 'Invalid dimensions'
+                  : `${widthInput || '0'}×${heightInput || '0'} ${unitLabel} · ${dpi} DPI · ${format.toUpperCase()}`}
+              </Text>
+            </View>
           </View>
           <Ionicons
             name={showAdvanced ? 'chevron-up' : 'chevron-down'}
@@ -1032,7 +1317,7 @@ export default function PhotoStudioScreen() {
         </TouchableOpacity>
 
         {showAdvanced && (
-          <View style={styles.advancedTable}>
+          <View style={[styles.advancedTable, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
             {/* Size */}
             <TouchableOpacity
               onPress={() => toggleEditorRow('size')}
@@ -1040,7 +1325,7 @@ export default function PhotoStudioScreen() {
               style={styles.kvRow}
             >
               <Text style={[styles.kvLabel, { color: theme.textSecondary }]}>Size</Text>
-              <Text style={[styles.kvValue, { color: theme.text }]}>
+              <Text style={[styles.kvValue, { color: dimensionValidationError ? theme.danger : theme.text }]}>
                 {widthInput || '0'} × {heightInput || '0'} {unitLabel}
                 {isAutoSize && selectedPurposeId !== 'custom' ? ' (auto)' : ''}
               </Text>
@@ -1049,47 +1334,61 @@ export default function PhotoStudioScreen() {
             {activeEditorRow === 'size' && (
               <View style={[styles.inlineEditorPanel, { backgroundColor: theme.surfaceSubtle }]}>
                 <View style={styles.dimInputsRow}>
-                  <TextInput
-                    value={widthInput}
-                    onChangeText={(val) => {
-                      setWidthInput(val);
-                      setIsAutoSize(false);
-                      switchToCustomFromAdvanced();
-                      setProcessedResult(null);
-                    }}
-                    keyboardType="numeric"
-                    placeholder="Width"
-                    placeholderTextColor={theme.textMuted}
-                    style={[styles.dimInputBox, { backgroundColor: pillIdleBg, color: theme.text }]}
-                  />
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={[styles.dimFieldLabel, { color: theme.textSecondary }]}>Width ({unitLabel})</Text>
+                    <TextInput
+                      value={widthInput}
+                      onChangeText={(val) => {
+                        setWidthInput(val);
+                        setIsAutoSize(false);
+                        switchToCustomFromAdvanced();
+                        invalidateOutput();
+                      }}
+                      keyboardType="numeric"
+                      placeholder="Width"
+                      placeholderTextColor={theme.textMuted}
+                      style={[styles.dimInputBox, { backgroundColor: pillIdleBg, color: theme.text }]}
+                    />
+                  </View>
                   <TouchableOpacity
                     onPress={() => {
+                      tapHaptic();
                       const prevW = widthInput;
                       setWidthInput(heightInput);
                       setHeightInput(prevW);
                       setIsAutoSize(false);
                       switchToCustomFromAdvanced();
-                      setProcessedResult(null);
+                      invalidateOutput();
                     }}
-                    style={[styles.swapBtn, { backgroundColor: pillIdleBg }]}
+                    style={[styles.swapBtn, { backgroundColor: pillIdleBg, marginTop: 18 }]}
                     accessibilityLabel="Swap width and height"
                   >
                     <Ionicons name="swap-horizontal" size={16} color={pillActiveText} />
                   </TouchableOpacity>
-                  <TextInput
-                    value={heightInput}
-                    onChangeText={(val) => {
-                      setHeightInput(val);
-                      setIsAutoSize(false);
-                      switchToCustomFromAdvanced();
-                      setProcessedResult(null);
-                    }}
-                    keyboardType="numeric"
-                    placeholder="Height"
-                    placeholderTextColor={theme.textMuted}
-                    style={[styles.dimInputBox, { backgroundColor: pillIdleBg, color: theme.text }]}
-                  />
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={[styles.dimFieldLabel, { color: theme.textSecondary }]}>Height ({unitLabel})</Text>
+                    <TextInput
+                      value={heightInput}
+                      onChangeText={(val) => {
+                        setHeightInput(val);
+                        setIsAutoSize(false);
+                        switchToCustomFromAdvanced();
+                        invalidateOutput();
+                      }}
+                      keyboardType="numeric"
+                      placeholder="Height"
+                      placeholderTextColor={theme.textMuted}
+                      style={[styles.dimInputBox, { backgroundColor: pillIdleBg, color: theme.text }]}
+                    />
+                  </View>
                 </View>
+                {dimensionValidationError ? (
+                  <Text style={[styles.dimValidationText, { color: theme.danger }]}>{dimensionValidationError}</Text>
+                ) : (
+                  <Text style={[styles.dimValidationText, { color: theme.textSecondary }]}>
+                    Renders at {computedPxW} × {computedPxH} px ({dpi} DPI)
+                  </Text>
+                )}
               </View>
             )}
 
@@ -1150,6 +1449,7 @@ export default function PhotoStudioScreen() {
                 <View style={styles.inlinePillsGrid}>
                   {DPI_OPTIONS.map((d) => {
                     const active = dpi === d;
+                    const locked600 = d === 600 && !has600Access;
                     return (
                       <TouchableOpacity
                         key={d}
@@ -1159,14 +1459,19 @@ export default function PhotoStudioScreen() {
                           { backgroundColor: active ? pillActiveBg : pillIdleBg },
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.inlineMiniPillText,
-                            { color: active ? pillActiveText : theme.text },
-                          ]}
-                        >
-                          {d}
-                        </Text>
+                        <View style={styles.dpiPillInner}>
+                          <Text
+                            style={[
+                              styles.inlineMiniPillText,
+                              { color: active ? pillActiveText : theme.text },
+                            ]}
+                          >
+                            {d}
+                          </Text>
+                          {locked600 && (
+                            <Ionicons name="lock-closed" size={11} color={theme.textMuted} />
+                          )}
+                        </View>
                       </TouchableOpacity>
                     );
                   })}
@@ -1195,10 +1500,11 @@ export default function PhotoStudioScreen() {
                     <TouchableOpacity
                       key={fmt}
                       onPress={() => {
+                        tapHaptic();
                         setFormat(fmt);
                         setIsAutoFormat(false);
                         switchToCustomFromAdvanced();
-                        setProcessedResult(null);
+                        invalidateOutput();
                       }}
                       style={[
                         styles.inlineMiniPill,
@@ -1233,10 +1539,11 @@ export default function PhotoStudioScreen() {
               <View style={[styles.inlinePillsRow, { backgroundColor: theme.surfaceSubtle }]}>
                 <TouchableOpacity
                   onPress={() => {
+                    tapHaptic();
                     setVerticalFocus(0.22);
                     setHorizontalFocus(0.5);
                     switchToCustomFromAdvanced();
-                    setProcessedResult(null);
+                    invalidateOutput();
                   }}
                   style={[
                     styles.inlineMiniPill,
@@ -1249,16 +1556,17 @@ export default function PhotoStudioScreen() {
                       { color: verticalFocus < 0.34 ? pillActiveText : theme.text },
                     ]}
                   >
-                    Auto
+                    Auto (face)
                   </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   onPress={() => {
+                    tapHaptic();
                     setVerticalFocus(0.5);
                     setHorizontalFocus(0.5);
                     switchToCustomFromAdvanced();
-                    setProcessedResult(null);
+                    invalidateOutput();
                   }}
                   style={[
                     styles.inlineMiniPill,
@@ -1285,7 +1593,7 @@ export default function PhotoStudioScreen() {
             >
               <Text style={[styles.kvLabel, { color: theme.textSecondary }]}>Zoom</Text>
               <Text style={[styles.kvValue, { color: theme.text }]}>
-                {zoom.toFixed(1)}x{isAutoZoom && selectedPurposeId !== 'custom' ? ' (auto)' : ''}
+                {zoom.toFixed(1)}×{isAutoZoom && selectedPurposeId !== 'custom' ? ' (auto)' : ''}
               </Text>
             </TouchableOpacity>
 
@@ -1293,21 +1601,23 @@ export default function PhotoStudioScreen() {
               <View style={[styles.inlinePillsRow, { backgroundColor: theme.surfaceSubtle }]}>
                 <TouchableOpacity
                   onPress={() => {
+                    tapHaptic();
                     setZoom((prev) => clampZoom(prev - 0.2));
                     setIsAutoZoom(false);
                     switchToCustomFromAdvanced();
-                    setProcessedResult(null);
+                    invalidateOutput();
                   }}
                   style={[styles.inlineMiniPill, { backgroundColor: pillIdleBg }]}
                 >
-                  <Text style={[styles.inlineMiniPillText, { color: theme.text }]}>-</Text>
+                  <Text style={[styles.inlineMiniPillText, { color: theme.text }]}>−</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => {
+                    tapHaptic();
                     setZoom(1.0);
                     setIsAutoZoom(true);
                     switchToCustomFromAdvanced();
-                    setProcessedResult(null);
+                    invalidateOutput();
                   }}
                   style={[
                     styles.inlineMiniPill,
@@ -1320,15 +1630,16 @@ export default function PhotoStudioScreen() {
                       { color: zoom === 1.0 ? pillActiveText : theme.text },
                     ]}
                   >
-                    Reset (1.0x)
+                    Reset (1.0×)
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => {
+                    tapHaptic();
                     setZoom((prev) => clampZoom(prev + 0.2));
                     setIsAutoZoom(false);
                     switchToCustomFromAdvanced();
-                    setProcessedResult(null);
+                    invalidateOutput();
                   }}
                   style={[styles.inlineMiniPill, { backgroundColor: pillIdleBg }]}
                 >
@@ -1338,7 +1649,7 @@ export default function PhotoStudioScreen() {
             )}
 
             {!isPremium && has600DpiSessionPass && (
-              <View style={[styles.rewardRowBtn, { backgroundColor: theme.surfaceSubtle, marginTop: 6 }]}>
+              <View style={[styles.rewardRowBtn, { backgroundColor: theme.successBg, marginTop: 6 }]}>
                 <Ionicons name="checkmark-circle" size={16} color={theme.success} />
                 <Text style={[styles.rewardRowText, { color: theme.success }]}>
                   600 DPI unlocked for this session
@@ -1372,19 +1683,57 @@ export default function PhotoStudioScreen() {
           { backgroundColor: theme.background, borderTopColor: theme.cardBorder },
         ]}
       >
-        <TouchableOpacity
-          onPress={handleProcessImage}
-          disabled={isProcessing}
-          activeOpacity={0.86}
-          style={[styles.primaryExportBtn, { backgroundColor: ctaBg }]}
-        >
-          {isProcessing && <ActivityIndicator size="small" color={ctaText} />}
-          <Text style={[styles.primaryExportText, { color: ctaText }]}>
-            {isProcessing ? 'Exporting photo...' : 'Export photo'}
-          </Text>
-        </TouchableOpacity>
+        {processedResult ? (
+          <View style={styles.footerSplitRow}>
+            <TouchableOpacity
+              onPress={() => setShowExportSheet(true)}
+              activeOpacity={0.86}
+              style={[styles.primaryExportBtn, { flex: 1, backgroundColor: theme.primary }]}
+            >
+              <Ionicons name="download-outline" size={18} color="#FFFFFF" />
+              <Text style={[styles.primaryExportText, { color: '#FFFFFF' }]}>
+                Save or share ({processedResult.sizeFormatted})
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleProcessImage}
+              disabled={isProcessing}
+              activeOpacity={0.82}
+              style={[styles.reExportBtn, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}
+              accessibilityLabel="Re-export photo"
+            >
+              {isProcessing ? (
+                <ActivityIndicator size="small" color={theme.text} />
+              ) : (
+                <Ionicons name="refresh-outline" size={19} color={theme.text} />
+              )}
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity
+            onPress={handleProcessImage}
+            disabled={isProcessing}
+            activeOpacity={0.86}
+            style={[styles.primaryExportBtn, { backgroundColor: theme.primary }]}
+          >
+            {isProcessing ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Ionicons name={selectedImage ? 'sparkles-outline' : 'image-outline'} size={18} color="#FFFFFF" />
+            )}
+            <Text style={[styles.primaryExportText, { color: '#FFFFFF' }]}>
+              {isProcessing
+                ? 'Exporting photo…'
+                : selectedImage
+                  ? 'Export photo'
+                  : 'Choose a photo'}
+            </Text>
+          </TouchableOpacity>
+        )}
         <Text style={[styles.privacyFooterText, { color: theme.textMuted }]}>
-          Processed on your device
+          {selectedImage && !dimensionValidationError
+            ? `${computedPxW} × ${computedPxH} px · ${dpi} DPI · ${targetMaxKB ? `≤ ${targetMaxKB} KB` : 'Best quality'} · Processed on device`
+            : 'Processed privately on your device'}
         </Text>
       </View>
 
@@ -1396,24 +1745,30 @@ export default function PhotoStudioScreen() {
           visible={true}
           transparent
           animationType="fade"
-          onRequestClose={() => setShowExportSheet(false)}
+          onRequestClose={() => !isSaving && setShowExportSheet(false)}
         >
           <View style={styles.modalBackdrop}>
-            <View style={[styles.exportSheetCard, { backgroundColor: theme.surface }]}>
+            <View style={[styles.exportSheetCard, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
               <View style={styles.exportHeader}>
-                <View style={[styles.checkIconBox, { backgroundColor: theme.successBg }]}>
-                  <Ionicons name="checkmark" size={18} color={theme.success} />
-                </View>
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={[styles.exportReadyTitle, { color: theme.text }]}>
-                    Final size: {processedResult.sizeFormatted}
-                  </Text>
+                <Image source={{ uri: processedResult.uri }} style={styles.exportThumb} resizeMode="cover" />
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <View style={styles.exportTitleRow}>
+                    <Ionicons
+                      name={hasWarning ? 'alert-circle' : 'checkmark-circle'}
+                      size={17}
+                      color={hasWarning ? theme.warning : theme.success}
+                    />
+                    <Text style={[styles.exportReadyTitle, { color: theme.text }]}>
+                      Final size: {processedResult.sizeFormatted}
+                    </Text>
+                  </View>
                   <Text style={[styles.exportReadyMeta, { color: theme.textSecondary }]}>
                     {processedResult.width} × {processedResult.height} px · {processedResult.dpi || dpi} DPI ·{' '}
                     {processedResult.format?.toUpperCase()}
                   </Text>
                 </View>
                 <TouchableOpacity
+                  disabled={isSaving}
                   onPress={() => setShowExportSheet(false)}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
@@ -1421,27 +1776,66 @@ export default function PhotoStudioScreen() {
                 </TouchableOpacity>
               </View>
 
-              {processedResult.targetExceededWarning && (
-                <View style={[styles.warnNoticeBox, { backgroundColor: '#FEF3C7' }]}>
-                  <Ionicons name="warning-outline" size={16} color="#B45309" />
-                  <Text style={styles.warnNoticeText}>{processedResult.targetExceededWarning}</Text>
+              {/* Output Verification Grid */}
+              <View style={[styles.specGrid, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}>
+                <View style={styles.specCell}>
+                  <Text style={[styles.specCellLabel, { color: theme.textMuted }]}>PIXELS</Text>
+                  <Text style={[styles.specCellVal, { color: theme.text }]}>
+                    {processedResult.width}×{processedResult.height}
+                  </Text>
+                </View>
+                <View style={styles.specCell}>
+                  <Text style={[styles.specCellLabel, { color: theme.textMuted }]}>DENSITY</Text>
+                  <Text style={[styles.specCellVal, { color: theme.text }]}>{processedResult.dpi || dpi} DPI</Text>
+                </View>
+                <View style={styles.specCell}>
+                  <Text style={[styles.specCellLabel, { color: theme.textMuted }]}>LIMIT</Text>
+                  <Text
+                    style={[
+                      styles.specCellVal,
+                      {
+                        color: processedResult.targetExceededWarning
+                          ? theme.warning
+                          : theme.success,
+                      },
+                    ]}
+                  >
+                    {targetMaxKB ? `${targetMaxKB} KB` : 'None'}
+                  </Text>
+                </View>
+              </View>
+
+              {(processedResult.targetExceededWarning || processedResult.dimensionScaledWarning) && (
+                <View style={[styles.warnNoticeBox, { backgroundColor: theme.warningBg }]}>
+                  <Ionicons name="warning-outline" size={16} color={theme.warning} />
+                  <Text style={[styles.warnNoticeText, { color: isDark ? '#FDE68A' : '#92400E' }]}>
+                    {processedResult.targetExceededWarning || processedResult.dimensionScaledWarning}
+                  </Text>
                 </View>
               )}
 
               <View style={styles.exportBtnRow}>
                 <TouchableOpacity
+                  disabled={isSaving}
                   onPress={() => handleSaveOrShare(false)}
                   activeOpacity={0.85}
-                  style={[styles.exportMainBtn, { backgroundColor: ctaBg }]}
+                  style={[styles.exportMainBtn, { backgroundColor: theme.primary, opacity: isSaving ? 0.7 : 1 }]}
                 >
-                  <Ionicons name="download-outline" size={17} color={ctaText} />
-                  <Text style={[styles.exportMainBtnText, { color: ctaText }]}>{autoDownload ? 'Download' : 'Save in DocSahayak'}</Text>
+                  {isSaving ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="download-outline" size={17} color="#FFFFFF" />
+                  )}
+                  <Text style={[styles.exportMainBtnText, { color: '#FFFFFF' }]}>
+                    {isSaving ? 'Saving…' : autoDownload ? 'Download' : 'Save in DocSahayak'}
+                  </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                  disabled={isSaving}
                   onPress={() => handleSaveOrShare(true)}
                   activeOpacity={0.85}
-                  style={[styles.exportSecondaryBtn, { backgroundColor: theme.surfaceSubtle }]}
+                  style={[styles.exportSecondaryBtn, { backgroundColor: theme.surfaceSubtle, opacity: isSaving ? 0.7 : 1 }]}
                 >
                   <Ionicons name="share-social-outline" size={17} color={theme.text} />
                   <Text style={[styles.exportSecondaryBtnText, { color: theme.text }]}>Share</Text>
@@ -1449,7 +1843,9 @@ export default function PhotoStudioScreen() {
               </View>
 
               <TouchableOpacity
+                disabled={isSaving}
                 onPress={() => {
+                  tapHaptic();
                   setShowExportSheet(false);
                   router.push('/studio/passport');
                 }}
@@ -1475,10 +1871,16 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
-  headerTrashBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  headerActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1487,10 +1889,12 @@ const styles = StyleSheet.create({
   fixedPreviewSection: {
     paddingHorizontal: 16,
     paddingBottom: 10,
+    gap: 8,
   },
   canvasStage: {
-    height: 196,
-    borderRadius: 16,
+    height: 204,
+    borderRadius: 20,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -1502,8 +1906,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   aspectPreviewBox: {
-    borderWidth: 1.2,
-    borderRadius: 4,
+    borderWidth: 1.5,
+    borderRadius: 6,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1514,11 +1918,18 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: 6,
+  },
+  emptyAvatarRing: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tapUploadHint: {
-    fontSize: 10.5,
-    fontWeight: '500',
+    fontSize: 11.5,
+    fontWeight: '700',
   },
   biometricGuideOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -1529,23 +1940,23 @@ const styles = StyleSheet.create({
     width: '62%',
     height: '66%',
     borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: 1.2,
     borderStyle: 'dashed',
-    borderColor: 'rgba(59, 130, 246, 0.38)',
+    borderColor: 'rgba(99, 102, 241, 0.5)',
   },
   biometricCrownLine: {
     position: 'absolute',
     top: '15%',
     width: '50%',
     height: 1,
-    backgroundColor: 'rgba(59, 130, 246, 0.28)',
+    backgroundColor: 'rgba(99, 102, 241, 0.36)',
   },
   biometricChinLine: {
     position: 'absolute',
     bottom: '16%',
     width: '50%',
     height: 1,
-    backgroundColor: 'rgba(59, 130, 246, 0.28)',
+    backgroundColor: 'rgba(99, 102, 241, 0.36)',
   },
   stageTopRightRow: {
     position: 'absolute',
@@ -1553,25 +1964,41 @@ const styles = StyleSheet.create({
     right: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
   rotateCircleBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.subtle,
   },
   guideTogglePill: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    height: 32,
+    borderRadius: 16,
     ...shadows.subtle,
   },
   guideToggleText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  stageSpecPill: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    ...shadows.subtle,
+  },
+  stageSpecText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   comparePillTrack: {
     position: 'absolute',
@@ -1579,50 +2006,94 @@ const styles = StyleSheet.create({
     left: 10,
     flexDirection: 'row',
     borderRadius: 999,
-    padding: 2,
+    padding: 3,
     gap: 2,
     ...shadows.subtle,
   },
   comparePillBtn: {
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
   },
   comparePillText: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   pxBadgePill: {
     position: 'absolute',
     bottom: 10,
     left: 10,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 999,
     ...shadows.subtle,
   },
   pxBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  zoomCapsule: {
+    position: 'absolute',
+    bottom: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    height: 28,
+    borderRadius: 999,
+    ...shadows.subtle,
+  },
+  zoomCapsuleText: {
     fontSize: 11.5,
-    fontWeight: '600',
+    fontWeight: '800',
+    minWidth: 28,
+    textAlign: 'center',
   },
   stageHintCaption: {
     position: 'absolute',
-    bottom: 10,
+    bottom: 12,
     right: 12,
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   stagePickRow: {
     position: 'absolute',
     bottom: 10,
-    right: 12,
+    right: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+  },
+  stagePickPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    ...shadows.subtle,
   },
   stagePickLink: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
+  },
+  readyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  readyBannerTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  readyBannerSub: {
+    fontSize: 11.5,
+    marginTop: 1,
   },
 
   // 2. Scrollable settings below preview
@@ -1634,54 +2105,90 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 24,
   },
-  sectionPrompt: {
-    fontSize: 13,
-    fontWeight: '500',
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 8,
   },
-  pillsFadeContainer: {
-    position: 'relative',
-    marginBottom: 14,
+  sectionPrompt: {
+    fontSize: 13.5,
+    fontWeight: '700',
   },
-  pillsRowContent: {
+  sectionHint: {
+    fontSize: 11.5,
+    fontWeight: '500',
+  },
+  sectionActionLink: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  purposeScroll: {
     gap: 8,
-    paddingRight: 32,
+    paddingBottom: 14,
+    paddingRight: 8,
   },
-  rightFadeWrap: {
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    bottom: 0,
-    width: 28,
-    flexDirection: 'row',
+  purposeCard: {
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    minWidth: 108,
+  },
+  purposeLabel: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  purposeSub: {
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 2,
   },
   kbPillsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   choicePill: {
     paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
   },
   choicePillText: {
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '700',
+  },
+  tipNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  tipNoticeText: {
+    flex: 1,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
 
   // Framing toggle
   segmentedTrack: {
     flexDirection: 'row',
-    borderRadius: 12,
+    borderRadius: 14,
+    borderWidth: 1,
     padding: 3,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   segmentedItem: {
     flex: 1,
-    paddingVertical: 9,
-    borderRadius: 10,
+    flexDirection: 'row',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1690,27 +2197,32 @@ const styles = StyleSheet.create({
   },
   segmentedText: {
     fontSize: 13.5,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   backdropInlineRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 12,
-    paddingHorizontal: 2,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
   },
   backdropInlineLabel: {
     fontSize: 12.5,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   backdropDots: {
     flexDirection: 'row',
     gap: 10,
   },
   backdropDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // Advanced accordion
@@ -1718,30 +2230,47 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 4,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    marginTop: 2,
+    marginBottom: 6,
   },
   advancedHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
+    gap: 10,
+    flex: 1,
+  },
+  advancedIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   advancedHeaderTitle: {
-    fontSize: 14.5,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  advancedSummaryLine: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    marginTop: 1,
   },
   advancedTable: {
-    paddingHorizontal: 4,
-    paddingTop: 2,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    marginBottom: 8,
   },
   kvRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 38,
+    minHeight: 40,
     paddingVertical: 6,
   },
   kvLabel: {
@@ -1750,12 +2279,12 @@ const styles = StyleSheet.create({
   },
   kvValue: {
     fontSize: 13.5,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   inlineEditorPanel: {
     borderRadius: 12,
-    padding: 8,
-    marginBottom: 6,
+    padding: 10,
+    marginBottom: 8,
     gap: 8,
   },
   dimInputsRow: {
@@ -1763,17 +2292,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  dimFieldLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
   dimInputBox: {
-    flex: 1,
-    height: 38,
+    height: 40,
     borderRadius: 10,
     paddingHorizontal: 12,
     fontSize: 14,
+    fontWeight: '700',
+  },
+  dimValidationText: {
+    fontSize: 11.5,
     fontWeight: '600',
   },
   swapBtn: {
     width: 36,
-    height: 38,
+    height: 40,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1783,7 +2319,7 @@ const styles = StyleSheet.create({
     gap: 6,
     padding: 6,
     borderRadius: 12,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   inlinePillsGrid: {
     flexDirection: 'row',
@@ -1791,13 +2327,19 @@ const styles = StyleSheet.create({
   },
   inlineMiniPill: {
     flex: 1,
-    paddingVertical: 7,
-    borderRadius: 8,
+    paddingVertical: 8,
+    borderRadius: 9,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   inlineMiniPillText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  dpiPillInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   rewardRowBtn: {
     flexDirection: 'row',
@@ -1806,10 +2348,11 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 9,
     borderRadius: 10,
+    marginBottom: 4,
   },
   rewardRowText: {
     fontSize: 12.5,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 
   // Undo snackbar
@@ -1833,7 +2376,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   undoSnackbarAction: {
-    color: '#93C5FD',
+    color: '#A5B4FC',
     fontSize: 13.5,
     fontWeight: '700',
   },
@@ -1845,17 +2388,30 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  footerSplitRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
   primaryExportBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     height: 50,
-    borderRadius: 14,
+    borderRadius: 15,
     gap: 8,
+  },
+  reExportBtn: {
+    width: 50,
+    height: 50,
+    borderRadius: 15,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   primaryExportText: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   privacyFooterText: {
     textAlign: 'center',
@@ -1867,12 +2423,13 @@ const styles = StyleSheet.create({
   // Export Ready Modal
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(0,0,0,0.52)',
     justifyContent: 'flex-end',
     padding: 14,
   },
   exportSheetCard: {
-    borderRadius: 20,
+    borderRadius: 24,
+    borderWidth: 1,
     padding: 18,
     ...shadows.elevated,
   },
@@ -1881,34 +2438,60 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 14,
   },
-  checkIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
+  exportThumb: {
+    width: 48,
+    height: 56,
+    borderRadius: 10,
+    backgroundColor: '#E2E8F0',
+  },
+  exportTitleRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 6,
   },
   exportReadyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 15.5,
+    fontWeight: '800',
   },
   exportReadyMeta: {
     fontSize: 12,
     marginTop: 2,
+  },
+  specGrid: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    marginBottom: 12,
+  },
+  specCell: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  specCellLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  specCellVal: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   warnNoticeBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
     padding: 10,
-    borderRadius: 10,
+    borderRadius: 12,
     marginBottom: 12,
   },
   warnNoticeText: {
     flex: 1,
     fontSize: 11.5,
-    color: '#92400E',
     lineHeight: 16,
+    fontWeight: '600',
   },
   exportBtnRow: {
     flexDirection: 'row',
@@ -1916,12 +2499,12 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   exportMainBtn: {
-    flex: 1.3,
+    flex: 1.35,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 44,
-    borderRadius: 12,
+    height: 46,
+    borderRadius: 13,
     gap: 6,
   },
   exportMainBtnText: {
@@ -1929,12 +2512,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   exportSecondaryBtn: {
-    flex: 0.7,
+    flex: 0.65,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 44,
-    borderRadius: 12,
+    height: 46,
+    borderRadius: 13,
     gap: 6,
   },
   exportSecondaryBtnText: {
@@ -1945,12 +2528,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 11,
+    paddingVertical: 11,
+    borderRadius: 12,
     gap: 6,
   },
   printSheetShortcutText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
   },
 });
