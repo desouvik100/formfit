@@ -1,5 +1,5 @@
 import { trackAdEvent } from './analyticsService';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAdUnitId } from '../config/adConfig';
@@ -40,6 +40,10 @@ export const getTempAdFreeRemainingMinutes = () => Math.max(0, Math.ceil((passUn
 export const hasSessionFeatureUnlock = key => key === 'dpi_600' && (sessionDpi || passUntil > Date.now());
 export const needsPrivacyOptions = () => privacyRequired;
 export const hasRewardedAds = () => active && ready && !!getAdUnitId('rewarded');
+export function canOfferToolAd(path, isPremium, isLoading) {
+  return !isPremium && !isLoading && hasRewardedAds() && !getTempAdFreeRemainingMinutes()
+    && (path === '/photo' || path === '/pdf' || path.startsWith('/studio/'));
+}
 export const getBanner = () => active && ready && !getTempAdFreeRemainingMinutes()
   ? { Component: sdk.BannerAd, size: sdk.BannerAdSize.ANCHORED_ADAPTIVE_BANNER, id: getAdUnitId('banner') }
   : null;
@@ -86,27 +90,33 @@ export async function openAdPrivacy() {
 }
 
 // Load only after a deliberate tap. A close, timeout or load failure earns nothing.
-export async function showRewardedAd() {
-  if (!hasRewardedAds() || busy) return { unavailable: true };
+export async function showRewardedAd(signal) {
+  if (signal?.aborted || !hasRewardedAds() || getTempAdFreeRemainingMinutes() || busy) return { unavailable: true };
   busy = true;
   const start = generation;
   try {
     const ad = sdk.RewardedAd.createForAdRequest(getAdUnitId('rewarded'));
     return await new Promise(resolve => {
       let earned = false;
+      let finished = false;
       const off = [];
       const finish = result => {
+        if (finished) return;
+        finished = true;
+        signal?.removeEventListener('abort', cancel);
         clearTimeout(timer);
         off.splice(0).forEach(unsubscribe => unsubscribe());
         resolve(result);
       };
       const fail = () => finish({ unavailable: true });
+      const cancel = () => finish({ cancelled: true });
       const timer = setTimeout(fail, 12000);
+      signal?.addEventListener('abort', cancel);
       try {
         off.push(ad.addAdEventListener(sdk.AdEventType.ERROR, fail));
         off.push(ad.addAdEventListener(sdk.AdEventType.CLOSED, () => finish({ rewarded: earned })));
         off.push(ad.addAdEventListener(sdk.RewardedAdEventType.EARNED_REWARD, () => {
-          if (earned) return;
+          if (finished || earned) return;
           earned = true;
           trackAdEvent('video_completed','rewarded');
           sessionDpi = true;
@@ -115,7 +125,10 @@ export async function showRewardedAd() {
         }));
         off.push(ad.addAdEventListener(sdk.RewardedAdEventType.LOADED, async () => {
           clearTimeout(timer);
-          if (start !== generation || !hasRewardedAds()) return fail();
+          if (finished || signal?.aborted || AppState.currentState === 'background') return cancel();
+          if (start !== generation || !hasRewardedAds() || getTempAdFreeRemainingMinutes()) return fail();
+          // Once presented, let the SDK report a legitimately earned reward even on blur.
+          signal?.removeEventListener('abort', cancel);
           try { await ad.show(); } catch { fail(); }
         }));
         ad.load();

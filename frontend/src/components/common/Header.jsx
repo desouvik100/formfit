@@ -1,4 +1,5 @@
 import React from 'react';
+import ToolAdOffer from '../ads/ToolAdOffer';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,31 +25,34 @@ export const Header = ({
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={styles.leftRow}>
-        {showBack && (
-          <TouchableOpacity
-            onPress={handleBack}
-            style={[styles.backBtn, { backgroundColor: theme.surface }, shadows.subtle]}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="chevron-back" size={20} color={theme.text} />
-          </TouchableOpacity>
-        )}
-        <View style={styles.titleContainer}>
-          <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={1}>
-              {subtitle}
+    <>
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
+        <View style={styles.leftRow}>
+          {showBack && (
+            <TouchableOpacity
+              onPress={handleBack}
+              style={[styles.backBtn, { backgroundColor: theme.surface }, shadows.subtle]}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="chevron-back" size={20} color={theme.text} />
+            </TouchableOpacity>
+          )}
+          <View style={styles.titleContainer}>
+            <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
+              {title}
             </Text>
-          ) : null}
+            {subtitle ? (
+              <Text style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={1}>
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
         </View>
+        {rightAction && <View style={styles.rightAction}>{rightAction}</View>}
       </View>
-      {rightAction && <View style={styles.rightAction}>{rightAction}</View>}
-    </View>
+      <ToolAdOffer />
+    </>
   );
 };
 
