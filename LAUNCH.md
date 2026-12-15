@@ -2,7 +2,7 @@
 
 ## Review and merge
 
-Use the GitHub comparison from review/docsahayak-brand into main. Check that the working tree is clean before pulling. Avoid discarding local edits. Check the changed app on Android, then merge the pull request. A connected Render service may deploy automatically when main changes.
+Review the relevant branch against main. Check that the working tree is clean before pulling. Avoid discarding local edits. Check the changed app on Android, then merge the pull request. A connected Render service may deploy automatically when main changes.
 
 ## First DocSahayak build
 
@@ -34,6 +34,39 @@ npx.cmd firebase-tools deploy --only hosting --project docsahayak-78d8a
 ```
 
 Set DOCSAHAYAK_PLAY_LISTED=true before rebuilding the website only once the public listing works. Use the actual HTTPS website address in the Play listing and verify the /privacy, /terms, /refund, /support and /app-ads.txt URLs in a signed-out browser. Verify app-ads.txt in AdMob.
+
+## First Google Play test
+
+Use the play-test profile for internal or closed testing. It builds a signed Android App Bundle with live ads, checkout and public listing links disabled. This is an offline tools test unless EXPO_PUBLIC_API_URL is configured in the EAS preview environment. For Analytics testing, provide GOOGLE_SERVICES_JSON there as a file. Confirm the EAS project belongs to your account and use the same upload key for later releases. If the project already has an upload key, reuse it.
+
+From frontend, after linking the Expo project, run the following command. Check any build quota or fee prompt before proceeding.
+
+```powershell
+npx.cmd eas-cli build --platform android --profile play-test
+```
+
+Upload the AAB to Play Console under Internal testing first. Install through Play with Metro stopped. Check a small photo, signature, two-page PDF merge, split, download and file reopening. Check that no live ad or purchase appears. Verify the optional Analytics switch with a configured build. Before expanding to closed testing, complete account verification, privacy and Data safety disclosures and resolve defects. Follow the production access requirements shown in your Play Console. Do not release the test bundle to production.
+
+### Suggested Play listing
+
+**App name** — DocSahayak
+
+**Short description** — Resize photos, prepare signatures and merge or compress PDFs for online forms.
+
+**Full description**
+
+Prepare files for online applications with DocSahayak. Resize a photo, crop your signature or combine several pages into a PDF. Check the exported file before you upload it to a form.
+
+- Resize and compress images to fit upload requirements.
+- Prepare passport photos and signatures.
+- Merge PDFs, split pages and convert PDF pages to images.
+- Find recent exports in My files and share them with another app.
+
+Photo editing and local PDF tools work offline. With Auto-download enabled on Android 10 or later, finished copies are also saved in Downloads/DocSahayak. Clearing app copies leaves those downloads in place.
+
+**Contact** — desouvik0000@gmail.com
+
+After checking the deployed pages, use https://docsahayak-78d8a.web.app as the developer website and https://docsahayak-78d8a.web.app/privacy as the privacy policy. Review this listing against the actual build before submitting it.
 
 ## AdMob profiles
 
