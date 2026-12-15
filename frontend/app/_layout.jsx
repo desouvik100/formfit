@@ -1,6 +1,7 @@
 import { LanguageProvider } from '../src/context/Language';
 import React, { useEffect, useRef, useCallback } from 'react';
-import { Linking, StyleSheet } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
+import { Animated, Easing, Image, Linking, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -24,6 +25,54 @@ const isExternalDocumentUrl = (url) => {
   }
   return /\.(pdf|docx|doc)(\?|$)/i.test(lower);
 };
+
+function LaunchIntro() {
+  const reducedMotion = useReducedMotion();
+  const { width } = useWindowDimensions();
+  const scale = Math.min(1, width / 340);
+  const progress = useRef(new Animated.Value(0)).current;
+  const [visible, setVisible] = React.useState(true);
+
+  useEffect(() => {
+    if (reducedMotion || !visible) return;
+    const finish = () => setVisible(false);
+    const animation = Animated.timing(progress, {
+      toValue: 1, duration: 1400, easing: Easing.linear,
+      useNativeDriver: true, isInteraction: false,
+    });
+    const fallback = setTimeout(finish, 1800);
+    animation.start(({ finished }) => { if (finished) finish(); });
+    return () => {
+      clearTimeout(fallback);
+      animation.stop();
+    };
+  }, [progress, reducedMotion, visible]);
+
+  if (reducedMotion || !visible) return null;
+  const slide = distance => progress.interpolate({
+    inputRange: [0.12, 0.58], outputRange: [distance * scale, 0],
+    easing: Easing.inOut(Easing.cubic), extrapolate: 'clamp',
+  });
+  const opacity = progress.interpolate({ inputRange: [0, 0.84, 1], outputRange: [1, 1, 0] });
+
+  return (
+    <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={[styles.intro, { opacity }]}>
+      <Animated.View style={{ flexDirection: 'row', alignItems: 'center', direction: 'ltr',
+        transform: [{ translateX: slide(106) }] }}>
+        <View style={{ width: 64 * scale, alignItems: 'center' }}>
+          <Image source={require('../assets/splash-icon.png')} fadeDuration={0}
+            style={{ width: 128 * scale, height: 128 * scale, transform: [{ translateX: -4 * scale }] }} />
+        </View>
+        <View style={{ width: 212 * scale, overflow: 'hidden' }}>
+          <Animated.Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit
+            style={[styles.wordmark, { fontSize: 34 * scale, paddingLeft: 12 * scale,
+              transform: [{ translateX: slide(-214) }] }]}>DocSahayak</Animated.Text>
+        </View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
 
 function RootNavigation() {
   const { theme, isDark } = useTheme();
@@ -171,6 +220,7 @@ function RootNavigation() {
           }}
         />
       </Stack>
+      <LaunchIntro />
     </>
   );
 }
@@ -194,6 +244,11 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  intro: {
+    ...StyleSheet.absoluteFillObject, zIndex: 10, backgroundColor: '#4338CA',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  wordmark: { color: '#FFFFFF', fontWeight: '800', letterSpacing: -1 },
   container: {
     flex: 1,
   },
