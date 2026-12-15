@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { clearOldCache } from '../../src/services/localStorage';
 import { formatFileSize } from '../../src/utils/unitConverter';
 import React, { useState, useCallback, useEffect } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -71,9 +71,17 @@ export default function SettingsScreen() {
   const router = useRouter();
   const [section, setSection] = useState('');
   const [analytics, setAnalytics] = useState(null);
-  useEffect(() => {
-    if (tools?.analyticsEnabled) tools.analyticsEnabled().then(setAnalytics).catch(() => {});
+  const [analyticsError, setAnalyticsError] = useState(false);
+  const readAnalytics = useCallback(async () => {
+    if (!tools?.analyticsEnabled || !tools?.setAnalyticsEnabled) return;
+    try {
+      const value = await tools.analyticsEnabled();
+      if (typeof value !== 'boolean') throw new Error('Invalid analytics preference');
+      setAnalytics(value);
+      setAnalyticsError(false);
+    } catch { setAnalyticsError(true); }
   }, []);
+  useEffect(() => { readAnalytics(); }, [readAnalytics]);
   const [diagnostics, setDiagnostics] = useState(false);
   const [watching, setWatching] = useState(false);
   const [ads, setAds] = useState({});
@@ -148,6 +156,13 @@ export default function SettingsScreen() {
             Alert.alert(bytes ? formatFileSize(bytes) + ' freed' : 'No old temporary files');
           } catch { Alert.alert('Could not finish cleanup', 'Try again later.'); }
         }} />
+        {Platform.OS === 'android' && analytics === null && <Row icon="bar-chart-outline"
+          title="Share app analytics"
+          note={analyticsError ? 'Could not read your preference. Tap to retry.'
+            : !tools?.analyticsEnabled || !tools?.setAnalyticsEnabled
+              ? (__DEV__ ? 'Missing native analytics support. Rebuild Android with the Firebase configuration.' : 'Unavailable in this version.')
+              : 'Checking your preference…'}
+          action={analyticsError ? readAnalytics : undefined} />}
         {analytics !== null && <Row icon="bar-chart-outline" title="Share app analytics"
           note="Send app activity and device information to Google Analytics for Firebase. Documents and file names stay out of analytics."
           value={analytics} change={next => tools.setAnalyticsEnabled(next).then(() => setAnalytics(next)).catch(error)} />}
