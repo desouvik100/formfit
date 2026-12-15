@@ -24,7 +24,28 @@ module.exports = ({ config }) => {
     units[0] === units[1])) {
     throw new Error('Live ads require your Android app ID and two distinct ad units from the same publisher.');
   }
-  const { withAppBuildGradle } = require('expo/config-plugins');
+  const { withAppBuildGradle, withProjectBuildGradle } = require('expo/config-plugins');
+  // Reanimated is its own Gradle project. The app's CMake arguments do not reach it.
+  config = withProjectBuildGradle({ ...config }, mod => {
+    const gradle = mod.modResults;
+    const marker = '// DocSahayak Reanimated Windows paths';
+    if (gradle.contents.includes(marker)) return mod;
+    if (gradle.language !== 'groovy') throw new Error('Expected a Groovy Android root build script.');
+    gradle.contents += `
+${marker}
+if (System.getProperty("os.name").startsWith("Windows")) {
+    subprojects { lib ->
+        if (lib.name == "react-native-reanimated") {
+            lib.pluginManager.withPlugin("com.android.library") {
+                // Leave room for Clang's temporary suffix before it renames the object.
+                lib.extensions.getByName("android").defaultConfig.externalNativeBuild.cmake.arguments.add("-DCMAKE_OBJECT_PATH_MAX=220")
+            }
+        }
+    }
+}
+`;
+    return mod;
+  });
   return withAppBuildGradle({
     ...config,
     plugins: config.plugins.map(plugin =>
