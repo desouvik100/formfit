@@ -1,3 +1,4 @@
+import { verifyWithRetry } from './purchaseRecovery';
 import { usableEntitlement } from '../utils/entitlements';
 /**
  * FormFit Backend API Client
@@ -166,38 +167,9 @@ export const verifyPremiumPurchase = async ({
     productType,
   };
 
-  try {
-    const res = await fetchWithTimeout(
-      API_ENDPOINTS.PREMIUM_VERIFY,
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      },
-      45000
-    );
-
-    const json = await res.json();
-
-    if (!res.ok) {
-      if (res.status === 400) {
-        throw new Error(json.message || 'Invalid purchase token or purchase has been refunded.');
-      }
-      if (res.status === 403) {
-        throw new Error('Premium verification is currently disabled by server policy.');
-      }
-      if (res.status === 502) {
-        throw new Error('Google Play service unavailable. Please retry verification shortly.');
-      }
-      throw new Error(json.message || 'Verification failed.');
-    }
-
-    return json;
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      throw new Error('Verification timed out. Check your connection.');
-    }
-    throw err;
-  }
+  return verifyWithRetry(async () => fetchWithTimeout(API_ENDPOINTS.PREMIUM_VERIFY, {
+    method: 'POST', body: JSON.stringify(payload),
+  }, 45000));
 };
 
 /**

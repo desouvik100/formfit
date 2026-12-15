@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { published, rateApp } from '../../src/services/support';
 import { useLanguage } from '../../src/context/Language';
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
@@ -171,7 +173,9 @@ const ALL_SEARCHABLE_TOOLS = [
 
 const isOnline = tool => ['pdf-to-docx', 'docx-to-pdf'].includes(tool.id);
 const availableTools = ALL_SEARCHABLE_TOOLS.filter(tool => BACKEND_URL || !isOnline(tool));
-const pdfTools = ['img-to-pdf', 'pdf-compress', 'pdf-merge', 'pdf-split', 'pdf-to-jpg', 'pdf-to-images', 'pdf-to-docx', 'docx-to-pdf']
+const photoTools = ['presets', 'photo-resize', 'passport', 'signature', 'compress', 'img-to-pdf']
+  .map(id => availableTools.find(tool => tool.id === id)).filter(Boolean);
+const pdfTools = ['pdf-compress', 'pdf-merge', 'pdf-split', 'pdf-to-images', 'pdf-to-docx', 'docx-to-pdf']
   .map(id => availableTools.find(tool => tool.id === id)).filter(Boolean);
 
 export default function HomeScreen() {
@@ -187,6 +191,15 @@ export default function HomeScreen() {
   const { isPremium } = usePremium();
   const router = useRouter();
 
+  const [showRating, setShowRating] = useState(false);
+  useEffect(() => {
+    if (published) AsyncStorage.getItem('formfit.rating.dismissed')
+      .then(value => setShowRating(!value)).catch(() => {});
+  }, []);
+  function dismissRating() {
+    setShowRating(false);
+    AsyncStorage.setItem('formfit.rating.dismissed', 'yes').catch(() => {});
+  }
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFileAction, setSelectedFileAction] = useState(null);
@@ -257,9 +270,9 @@ export default function HomeScreen() {
   const searchResults = useMemo(() => {
     if (!normalizedSearch) return [];
     return availableTools.filter((tool) =>
-      `${tool.title} ${tool.subtitle} ${tool.keywords}`.toLowerCase().includes(normalizedSearch)
+      `${t(tool.id)} ${t(tool.id)} ${tool.subtitle} ${tool.keywords}`.toLowerCase().includes(normalizedSearch)
     );
-  }, [normalizedSearch]);
+  }, [normalizedSearch, t]);
 
   const continueRecentFiles = useMemo(() => {
     if (!normalizedSearch) return recentFiles.slice(0, 6);
@@ -527,7 +540,7 @@ export default function HomeScreen() {
           /* LIVE SEARCH RESULTS (BOX GRID + MATCHING RECENT EXPORTS) */
           <>
             <View style={{ marginBottom: 18 }}>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>Matching tools</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('matching')}</Text>
               {searchResults.length === 0 ? (
                 <View
                   style={[
@@ -538,7 +551,7 @@ export default function HomeScreen() {
                 >
                   <View style={styles.emptyInner}>
                     <Ionicons name="search-outline" size={24} color={theme.textMuted} />
-                    <Text style={[styles.emptyTitle, { color: theme.text }]}>No matching tools</Text>
+                    <Text style={[styles.emptyTitle, { color: theme.text }]}>{t('noMatch')}</Text>
                     <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
                       Try "Passport", "50 KB", or "Signature".
                     </Text>
@@ -576,7 +589,7 @@ export default function HomeScreen() {
                         <Ionicons name="arrow-forward" size={16} color="rgba(255,255,255,0.92)" />
                       </View>
                       <Text style={[styles.bentoFeatureTitle, { color: '#FFFFFF' }]} numberOfLines={1}>
-                        {tool.title}
+                        {t(tool.id)}
                       </Text>
                       <Text style={[styles.bentoFeatureSub, { color: 'rgba(255,255,255,0.86)' }]} numberOfLines={1}>
                         {tool.subtitle}
@@ -589,15 +602,6 @@ export default function HomeScreen() {
           </>
         ) : (
           <>
-            <TouchableOpacity accessibilityRole="button" onPress={()=>router.push('/studio/toolbox')}
-              style={{flexDirection:'row',alignItems:'center',gap:12,padding:14,borderRadius:18,backgroundColor:theme.surface,marginBottom:14}}>
-              <Ionicons name="scan-outline" color={theme.primary} size={26}/>
-              <View style={{flex:1}}>
-                <Text style={{fontWeight:'800',fontSize:16,color:theme.text}}>{t('tools')}</Text>
-                <Text style={{color:theme.textSecondary}}>Scan · OCR · Mask ID · Watermark · Batch</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={theme.textSecondary}/>
-            </TouchableOpacity>
             <View style={styles.quickPanel}>
               <View style={styles.quickHeading}>
                 <Ionicons name="resize-outline" size={22} color="#B9F5DD" />
@@ -615,206 +619,59 @@ export default function HomeScreen() {
                 ))}
               </View>
             </View>
-            {/* ================================================================= */}
-            {/* 2. PROMINENT EXAM PRESETS CARD */}
-            {/* ================================================================= */}
-            <TouchableOpacity
-              activeOpacity={0.92}
-              onPress={() => router.push('/studio/presets')}
-              style={[
-                styles.heroCard,
-                { backgroundColor: isDark ? '#1B1635' : '#17132B' },
-                shadows.elevated,
-              ]}
-            >
-              <View style={styles.heroLeftCol}>
-                <View style={styles.heroMicroPill}>
-                  <Text style={styles.heroMicroPillText}>SSC · IBPS · RRB</Text>
-                </View>
-                <Text style={styles.heroTitle}>{t("presets")}</Text>
-                <Text style={styles.heroSub}>
-                  {t('review')}
-                </Text>
-                <View style={styles.heroCtaBtn}>
-                  <Text style={styles.heroCtaText}>{t('choose')}</Text>
-                  <Ionicons name="arrow-forward" size={14} color="#17132B" />
+            {['photoTools', 'pdfTools'].map(group => (
+              <View key={group}>
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>{t(group)}</Text>
+                <View style={styles.boxGrid}>
+                  {(group === 'photoTools' ? photoTools : pdfTools).map(item => (
+                    <TouchableOpacity key={item.id} accessibilityRole="button" activeOpacity={0.8}
+                      onPress={() => router.push(item.route)}
+                      style={[styles.gridToolBox, { backgroundColor: theme.surface, borderColor: theme.border,
+                        flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, minHeight: 64 }]}>
+                      <View style={[styles.bentoCircleIcon, { backgroundColor: item.bgTint }]}>
+                        {item.iconPack === 'mci' ? <MaterialCommunityIcons name={item.icon} size={19} color={item.iconColor} />
+                          : <Ionicons name={item.icon} size={19} color={item.iconColor} />}
+                      </View>
+                      <Text style={{ flex: 1, fontWeight: '700', color: theme.text, fontSize: 14 }}>
+                        {t(item.id)}{isOnline(item) ? ' ↗' : ''}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
                 </View>
               </View>
-
-              <View style={styles.miniExamStack}>
-                {['SSC', 'IBPS', 'RRB'].map((tag) => (
-                  <View key={tag} style={styles.miniExamChip}>
-                    <Ionicons name="checkmark-circle" size={12} color="#5E35E8" />
-                    <Text style={styles.miniExamChipText}>{tag}</Text>
-                  </View>
-                ))}
+            ))}
+            <TouchableOpacity accessibilityRole="button" onPress={()=>router.push('/studio/toolbox')}
+              style={{flexDirection:'row',alignItems:'center',gap:12,padding:14,borderRadius:18,backgroundColor:theme.surface,marginBottom:14}}>
+              <Ionicons name="scan-outline" color={theme.primary} size={26}/>
+              <View style={{flex:1}}>
+                <Text style={{fontWeight:'800',fontSize:16,color:theme.text}}>{t('tools')}</Text>
+                <Text style={{color:theme.textSecondary}}>{t('toolHint')}</Text>
               </View>
-            </TouchableOpacity>
-
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>{t("pdfTools")}</Text>
-            <View style={styles.boxGrid}>
-              {pdfTools.map(item => (
-                <TouchableOpacity key={item.id} activeOpacity={0.8} accessibilityRole="button"
-                  onPress={() => router.push(item.route)}
-                  style={[styles.gridToolBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                  <View style={styles.bentoTopRow}>
-                    <View style={[styles.bentoCircleIcon, { backgroundColor: item.bgTint }]}>
-                      <Ionicons name={item.icon} size={20} color={item.iconColor} />
-                    </View>
-                    <Ionicons name={isOnline(item) ? 'cloud-upload-outline' : 'arrow-forward'}
-                      size={16} color={theme.textSecondary} />
-                  </View>
-                  <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>{item.title}</Text>
-                  <Text style={[styles.bentoFeatureSub, { color: theme.textSecondary }]}>{item.subtitle}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* ================================================================= */}
-            {/* 3. GROUPED BY TASK: PHOTO FOR A FORM (BOXES) */}
-            {/* ================================================================= */}
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Photo for a form</Text>
-
-            <View style={styles.bentoPairRow}>
-              <TouchableOpacity
-                activeOpacity={0.86}
-                onPress={() => router.push('/studio/passport')}
-                style={[
-                  styles.bentoFeatureCard,
-                  {
-                    backgroundColor: isDark ? 'rgba(94,53,232,0.18)' : '#ECE7FF',
-                    borderColor: isDark ? 'rgba(255,255,255,0.08)' : theme.cardBorder,
-                  },
-                  shadows.subtle,
-                ]}
-              >
-                <View style={styles.bentoTopRow}>
-                  <View style={[styles.bentoCircleIcon, { backgroundColor: isDark ? '#2B2250' : '#FFFFFF' }]}>
-                    <Ionicons name="person-circle-outline" size={20} color={theme.primary} />
-                  </View>
-                  <Ionicons name="arrow-forward" size={16} color={theme.primary} />
-                </View>
-                <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>Passport and ID studio</Text>
-                <Text style={[styles.bentoFeatureSub, { color: theme.textSecondary }]}>
-                  Country specs & A4 sheets
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.86}
-                onPress={() => router.push('/(tabs)/photo')}
-                style={[
-                  styles.bentoFeatureCard,
-                  {
-                    backgroundColor: isDark ? 'rgba(37,99,235,0.18)' : '#E8F1FF',
-                    borderColor: isDark ? 'rgba(255,255,255,0.08)' : theme.cardBorder,
-                  },
-                  shadows.subtle,
-                ]}
-              >
-                <View style={styles.bentoTopRow}>
-                  <View style={[styles.bentoCircleIcon, { backgroundColor: isDark ? '#172554' : '#FFFFFF' }]}>
-                    <Ionicons name="crop" size={19} color="#2563EB" />
-                  </View>
-                  <Ionicons name="arrow-forward" size={16} color="#2563EB" />
-                </View>
-                <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>Photo resize</Text>
-                <Text style={[styles.bentoFeatureSub, { color: theme.textSecondary }]}>
-                  Crop, DPI & target KB
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={[styles.bentoPairRow, { marginBottom: 22 }]}>
-              <TouchableOpacity
-                activeOpacity={0.86}
-                onPress={() => router.push('/studio/signature')}
-                style={[
-                  styles.bentoFeatureCard,
-                  {
-                    backgroundColor: isDark ? 'rgba(8,145,178,0.18)' : '#E0F7FA',
-                    borderColor: isDark ? 'rgba(255,255,255,0.08)' : theme.cardBorder,
-                  },
-                  shadows.subtle,
-                ]}
-              >
-                <View style={styles.bentoTopRow}>
-                  <View style={[styles.bentoCircleIcon, { backgroundColor: isDark ? '#12323D' : '#FFFFFF' }]}>
-                    <MaterialCommunityIcons name="draw-pen" size={19} color="#0891B2" />
-                  </View>
-                  <Ionicons name="arrow-forward" size={16} color="#0891B2" />
-                </View>
-                <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>Signature</Text>
-                <Text style={[styles.bentoFeatureSub, { color: theme.textSecondary }]}>
-                  Clean up a signature
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.86}
-                onPress={() => router.push('/studio/presets')}
-                style={[
-                  styles.bentoFeatureCard,
-                  {
-                    backgroundColor: isDark ? 'rgba(217,119,6,0.18)' : '#FEF3C7',
-                    borderColor: isDark ? 'rgba(255,255,255,0.08)' : theme.cardBorder,
-                  },
-                  shadows.subtle,
-                ]}
-              >
-                <View style={styles.bentoTopRow}>
-                  <View style={[styles.bentoCircleIcon, { backgroundColor: isDark ? '#3D2A0E' : '#FFFFFF' }]}>
-                    <Ionicons name="bookmarks" size={18} color="#D97706" />
-                  </View>
-                  <Ionicons name="arrow-forward" size={16} color="#D97706" />
-                </View>
-                <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>{t("presets")}</Text>
-                <Text style={[styles.bentoFeatureSub, { color: theme.textSecondary }]}>
-                  SSC, JEE & NEET
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* ================================================================= */}
-            {/* 4. GROUPED BY TASK: REDUCE FILE SIZE */}
-            {/* ================================================================= */}
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Reduce file size</Text>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => router.push('/studio/compressor')}
-              style={[
-                styles.wideTaskCard,
-                {
-                  backgroundColor: isDark ? 'rgba(5,150,105,0.18)' : '#E3F6EE',
-                  borderColor: isDark ? 'rgba(255,255,255,0.08)' : theme.cardBorder,
-                },
-                shadows.subtle,
-              ]}
-            >
-              <View style={[styles.bentoCircleIcon, { backgroundColor: isDark ? '#143329' : '#FFFFFF' }]}>
-                <Ionicons name="contract" size={20} color="#059669" />
-              </View>
-              <View style={styles.wideTaskTextCol}>
-                <Text style={[styles.bentoFeatureTitle, { color: theme.text }]}>Compress KB</Text>
-                <Text style={[styles.bentoFeatureSub, { color: theme.textSecondary }]}>
-                  Set a KB limit for portraits and scans
-                </Text>
-              </View>
-              <Ionicons name="arrow-forward" size={18} color="#059669" />
+              <Ionicons name="chevron-forward" size={18} color={theme.textSecondary}/>
             </TouchableOpacity>
           </>
         )}
 
         {/* ================================================================= */}
-        {/* 5. RECENT FILES (AT THE BOTTOM OF HOME SCREEN) */}
+        {showRating && !normalizedSearch && recentFiles.length >= 5 && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingBottom: 14 }}>
+            <TouchableOpacity accessibilityRole="button" style={{ flex: 1, paddingVertical: 12 }}
+              onPress={() => { dismissRating(); rateApp(); }}>
+              <Text style={{ color: theme.badgeText, fontWeight: '700' }}>{t('rate')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityLabel={t('cancel')} onPress={dismissRating} style={{ padding: 12 }}>
+              <Ionicons name="close" size={21} color={theme.textSecondary} />
+            </TouchableOpacity>
+          </View>
+        )}
         {/* ================================================================= */}
         <View style={styles.continueSection}>
           <View style={styles.recentHeaderRow}>
             <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>
-              Recent files
+              {t('recent')}
             </Text>
             <TouchableOpacity onPress={() => router.push('/(tabs)/files')} activeOpacity={0.7}>
-              <Text style={[styles.viewAllText, { color: theme.primary }]}>View all</Text>
+              <Text style={[styles.viewAllText, { color: theme.primary }]}>{t('viewAll')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -1430,78 +1287,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // Exam presets hero
-  heroCard: {
-    borderRadius: 22,
-    padding: 18,
-    marginBottom: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  heroLeftCol: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  heroMicroPill: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 7,
-    marginBottom: 7,
-  },
-  heroMicroPillText: {
-    color: '#D8CEFF',
-    fontSize: 10.5,
-    fontWeight: '700',
-  },
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-    marginBottom: 4,
-  },
-  heroSub: {
-    color: '#CBD5E1',
-    fontSize: 12,
-    lineHeight: 17,
-    marginBottom: 13,
-  },
-  heroCtaBtn: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 11,
-    gap: 6,
-  },
-  heroCtaText: {
-    color: '#17132B',
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
-  miniExamStack: {
-    gap: 6,
-  },
-  miniExamChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 9,
-    gap: 5,
-  },
-  miniExamChipText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#1E293B',
-  },
-
   // Task Sections & 2-Column Converter Box Grid
   sectionTitle: {
     fontSize: 16.5,
@@ -1518,17 +1303,6 @@ const styles = StyleSheet.create({
   },
   gridToolBox: {
     width: '48.3%',
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 14,
-  },
-  bentoPairRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 12,
-  },
-  bentoFeatureCard: {
-    flex: 1,
     borderRadius: 18,
     borderWidth: 1,
     padding: 14,
@@ -1556,20 +1330,6 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '500',
   },
-  wideTaskCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 15,
-    marginBottom: 22,
-  },
-  wideTaskTextCol: {
-    flex: 1,
-    marginLeft: 13,
-    marginRight: 8,
-  },
-
   // Unified sheet rows
   sheetBlock: {
     borderRadius: 20,

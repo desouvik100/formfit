@@ -4,6 +4,28 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import { useTheme } from './ThemeContext';
 
 const labels = {
+  rate: ['Rate FormFit on Google Play', 'Google Play-তে FormFit রেট করুন', 'Google Play पर FormFit को रेट करें'],
+  photoTools: ['Photos and forms', 'ছবি ও ফর্ম', 'फ़ोटो और फ़ॉर्म'],
+  passport: ['ID photos', 'পরিচয়পত্রের ছবি', 'आईडी फ़ोटो'],
+  'photo-resize': ['Resize photo', 'ছবির মাপ বদলান', 'फ़ोटो का आकार बदलें'],
+  signature: ['Signature', 'স্বাক্ষর', 'हस्ताक्षर'],
+  compress: ['Compress photo', 'ছবির সাইজ কমান', 'फ़ोटो का साइज़ घटाएँ'],
+  'img-to-pdf': ['Photos to PDF', 'ছবি থেকে PDF', 'फ़ोटो से PDF'],
+  'pdf-compress': ['Compress PDF', 'PDF ছোট করুন', 'PDF छोटा करें'],
+  'pdf-merge': ['Merge PDFs', 'PDF জুড়ুন', 'PDF जोड़ें'],
+  'pdf-split': ['Split PDF', 'PDF ভাগ করুন', 'PDF बाँटें'],
+  'pdf-to-images': ['PDF to images', 'PDF থেকে ছবি', 'PDF से फ़ोटो'],
+  'pdf-to-docx': ['PDF to Word', 'PDF থেকে Word', 'PDF से Word'],
+  'docx-to-pdf': ['Word to PDF', 'Word থেকে PDF', 'Word से PDF'],
+  toolbox: ['Document tools', 'ডকুমেন্ট টুল', 'दस्तावेज़ टूल'],
+  toolHint: ['Scan · OCR · Mask ID · Watermark · Batch', 'স্ক্যান · লেখা পড়ুন · তথ্য ঢাকুন · ওয়াটারমার্ক', 'स्कैन · टेक्स्ट पढ़ें · जानकारी छिपाएँ · वॉटरमार्क'],
+  recent: ['Recent files', 'সাম্প্রতিক ফাইল', 'हाल की फ़ाइलें'],
+  viewAll: ['View all', 'সব দেখুন', 'सभी देखें'],
+  matching: ['Matching tools', 'মিলে যাওয়া টুল', 'मिलते-जुलते टूल'],
+  noMatch: ['No matching tools', 'কোনও টুল পাওয়া যায়নি', 'कोई टूल नहीं मिला'],
+  cleanCache: ['Clear old temporary files', 'পুরনো অস্থায়ী ফাইল মুছুন', 'पुरानी अस्थायी फ़ाइलें हटाएँ'],
+  cacheHint: ['Working files older than 24 hours', '২৪ ঘণ্টার বেশি পুরনো ফাইল', '24 घंटे से पुरानी फ़ाइलें'],
+
   home: ['Home', 'হোম', 'होम'],
   photo: ['Photo', 'ছবি', 'फ़ोटो'],
   pdf: ['PDF', 'PDF', 'PDF'],

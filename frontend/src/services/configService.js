@@ -4,7 +4,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { API_ENDPOINTS } from '../config/api';
+import { API_ENDPOINTS, BACKEND_URL } from '../config/api';
 
 const CONFIG_CACHE_KEY = 'app_config';
 const CONFIG_CACHE_DURATION = 3600000; // 1 hour
@@ -40,8 +40,8 @@ export const getDefaultConfig = () => ({
     },
   },
   legal: {
-    privacyPolicyUrl: 'https://formfit.app/privacy',
-    termsUrl: 'https://formfit.app/terms',
+    privacyPolicyUrl: BACKEND_URL + '/privacy',
+    termsUrl: BACKEND_URL + '/terms',
   },
 });
 

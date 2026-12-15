@@ -25,18 +25,31 @@ export function PremiumProvider({ children }) {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const checked = useRef(0);
+  const current = useRef(null);
+  const invalidate = useCallback(async token => {
+    if (!current.current || token !== current.current.purchaseToken) return;
+    current.current = null;
+    setMember(null);
+    await AsyncStorage.removeItem(key);
+  }, []);
   const refreshCatalog = useCallback(async () => {
     if (checkout) setCatalog((await fetchStoreCatalog()).filter(p => p.fromStore));
   }, []);
 
   const verify = useCallback(async ({ productId, purchaseToken }) => {
     const productType = productId === PRODUCT_IDS.LIFETIME ? 'inapp' : 'subs';
-    const result = await verifyPremiumPurchase({ purchaseToken, productId, productType });
+    let result;
+    try { result = await verifyPremiumPurchase({ purchaseToken, productId, productType }); }
+    catch (error) {
+      if (error.revoked) await invalidate(purchaseToken);
+      throw error;
+    }
     const expiresAt = validatePlayResponse(result, productId, productType);
     const data = { isPremium: true, verifiedAt: Date.now(), purchaseToken, productType, productId, expiresAt };
     await AsyncStorage.setItem(key, JSON.stringify(data));
+    current.current = data;
     setMember(data);
-  }, []);
+  }, [invalidate]);
 
   const restorePurchases = useCallback(async () => {
     if (!canVerify || lock.current) return 'unavailable';
@@ -45,6 +58,13 @@ export function PremiumProvider({ children }) {
     checked.current = Date.now();
     try {
       const owned = await queryOwnedPlayPurchases();
+      // Play may omit a refunded token. Ask the server before revoking cached
+      // offline access. A temporary Play outage must not erase a paid plan.
+      const cached = current.current;
+      if (cached && !owned.some(p => p.purchaseToken === cached.purchaseToken)) {
+        try { await verify(cached); setStatus('restored'); return 'restored'; }
+        catch { if (current.current) { setStatus('unverified'); return 'unverified'; } }
+      }
       const completed = owned.filter(p => p.purchaseState === 'purchased' && p.purchaseToken);
       completed.sort((a, b) => Number(b.productId === PRODUCT_IDS.LIFETIME) - Number(a.productId === PRODUCT_IDS.LIFETIME));
       for (const item of completed) {
@@ -82,7 +102,10 @@ export function PremiumProvider({ children }) {
       let data;
       try { data = JSON.parse(await AsyncStorage.getItem(key)); } catch {}
       if (!active) return;
-      if (usableEntitlement(data) && Object.prototype.hasOwnProperty.call(labels, data.productId)) setMember(data);
+      if (usableEntitlement(data) && Object.prototype.hasOwnProperty.call(labels, data.productId)) {
+        current.current = data;
+        setMember(data);
+      }
       setLoading(false);
       // Recover completed purchases even after reinstall or an interrupted checkout.
       if (canVerify) {
@@ -101,11 +124,22 @@ export function PremiumProvider({ children }) {
     if (!member) return;
     const until = Math.min(member.verifiedAt + 86400000, Date.parse(member.expiresAt) || Infinity);
     const timer = setTimeout(() => {
+      if (current.current !== member) return;
       setMember(null);
       restorePurchases();
     }, Math.max(0, until - Date.now()));
     return () => clearTimeout(timer);
   }, [member, restorePurchases]);
+
+  useEffect(() => {
+    if (!canVerify) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && (current.current || status === 'pending' || status === 'unverified')) {
+        restorePurchases();
+      }
+    }, 15 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [status, restorePurchases]);
 
   return <PremiumContext.Provider value={{
     status, isPremium: usableEntitlement(member), isLoading, busy, catalog, canVerify, checkout,

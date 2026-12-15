@@ -1,3 +1,5 @@
+import { distinctFiles, clearAppExports } from '../services/localStorage';
+import { Alert } from 'react-native';
 import { publishCopy, supportsDownloads } from '../services/downloads';
 import * as FS from 'expo-file-system/legacy';
 import { FORMFIT_DIR } from '../utils/fileUtils';
@@ -70,26 +72,6 @@ export const getReadableExportTitle = (item) => {
   return `${base}, ${formatShortDate(item.createdAt)}`;
 };
 
-const deduplicateExports = (list) => {
-  const seenUris = new Set();
-  const seenNames = new Set();
-  const result = [];
-
-  for (const item of list) {
-    if (!item || !item.uri) continue;
-    const normUri = item.uri.trim();
-    const normName = (item.fileName || '').trim().toLowerCase();
-
-    if (seenUris.has(normUri)) continue;
-    if (normName && seenNames.has(normName)) continue;
-
-    seenUris.add(normUri);
-    if (normName) seenNames.add(normName);
-    result.push(item);
-  }
-  return result;
-};
-
 const StorageContext = createContext({
   recentFiles: [],
   isLoading: true,
@@ -141,7 +123,7 @@ export const StorageProvider = ({ children }) => {
       const ts = Number(entry.createdAt || now);
       if (now - ts > opt.ms) {
         if (entry.uri?.startsWith(FORMFIT_DIR)) {
-          await deleteLocalFile(entry.uri).catch(() => {});
+          if (!(await deleteLocalFile(entry.uri))) kept.push(entry);
         }
       } else {
         kept.push(entry);
@@ -182,7 +164,7 @@ export const StorageProvider = ({ children }) => {
       for (const s of storedList) {
         if (s.uri && fileMap.has(s.uri)) {
           fileMap.set(s.uri, { ...fileMap.get(s.uri), ...s });
-        } else if (s.uri) {
+        } else if (s.uri && !s.uri.startsWith(FORMFIT_DIR)) {
           fileMap.set(s.uri, s);
         }
       }
@@ -190,7 +172,7 @@ export const StorageProvider = ({ children }) => {
       const sorted = Array.from(fileMap.values()).sort(
         (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
       );
-      const deduped = deduplicateExports(sorted);
+      const deduped = distinctFiles(sorted);
       const activeList = await purgeExpired(deduped, policy);
 
       setRecentFiles(activeList);
@@ -241,7 +223,7 @@ export const StorageProvider = ({ children }) => {
       };
 
       setRecentFiles((prev) => {
-        const merged = deduplicateExports([newEntry, ...prev]).slice(0, 50);
+        const merged = distinctFiles([newEntry, ...prev]);
         AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged)).catch((e) =>
           console.warn('AsyncStorage set error:', e?.message)
         );
@@ -277,7 +259,10 @@ export const StorageProvider = ({ children }) => {
     try {
       const ids = new Set(Array.isArray(id) ? id : [id]);
       for (const file of recentFiles) {
-        if (ids.has(file.id) && file.uri?.startsWith(FORMFIT_DIR)) await deleteLocalFile(file.uri);
+        if (ids.has(file.id) && file.uri?.startsWith(FORMFIT_DIR) && !(await deleteLocalFile(file.uri))) {
+          ids.delete(file.id);
+          Alert.alert('File could not be removed', file.fileName);
+        }
       }
       const updated = recentFiles.filter(f => !ids.has(f.id));
       setRecentFiles(updated);
@@ -289,15 +274,12 @@ export const StorageProvider = ({ children }) => {
 
   const clearAllRecentFiles = async () => {
     try {
-      for (const f of recentFiles) {
-        if (f.uri?.startsWith(FORMFIT_DIR)) {
-          await deleteLocalFile(f.uri);
-        }
-      }
-      setRecentFiles([]);
+      if (!(await clearAppExports(FORMFIT_DIR))) throw new Error('Remaining exports');
       await AsyncStorage.removeItem(STORAGE_KEY);
-    } catch (err) {
-      console.error('Failed to clear files history:', err);
+      setRecentFiles([]);
+    } catch {
+      await loadRecentFiles();
+      Alert.alert('Some copies remain', 'Check My files and try again. Downloads were left untouched.');
     }
   };
 

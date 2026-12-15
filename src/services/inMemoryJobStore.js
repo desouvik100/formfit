@@ -19,7 +19,7 @@ export function createJob(jobData) {
   };
   
   jobs.set(jobData.jobId, job);
-  logger.info(`In-memory job created: ${jobData.jobId}`);
+  logger.info('In-memory job created');
   
   return job;
 }

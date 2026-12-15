@@ -528,3 +528,46 @@ test('server validates the exact subscription, retries acknowledgement and reche
   line.expiryTime = new Date(0).toISOString();
   await assert.rejects(server.verifyPurchase(order));
 });
+
+test('a sleeping server retries only verification, never a second checkout', async () => {
+  const { verifyWithRetry } = await service('purchaseRecovery', {});
+  let attempts = 0;
+  const delays = [];
+  const result = await verifyWithRetry(async () => {
+    attempts++;
+    if (attempts === 1) throw Error('timeout');
+    if (attempts === 2) return { status: 503, json: async () => { throw Error('loading page'); } };
+    return { ok: true, json: async () => ({ success: true }) };
+  }, async ms => delays.push(ms));
+  assert.equal(result.success, true);
+  assert.deepEqual(delays, [1500, 4000]);
+});
+
+test('only an explicit Play rejection invalidates a cached token', async () => {
+  const { verifyWithRetry } = await service('purchaseRecovery', {});
+  for (const [status, code] of [[400,'INVALID_PURCHASE'],[400,'VALIDATION_ERROR'],[429,'RATE_LIMIT_EXCEEDED'],[503,'DATABASE_ERROR']]) {
+    let attempts = 0;
+    await assert.rejects(verifyWithRetry(async () => {
+      attempts++;
+      return { status, json: async () => ({ code }) };
+    }, async () => {}), error => !!error.revoked === (code === 'INVALID_PURCHASE'));
+    assert.equal(attempts, status === 503 ? 3 : 1);
+  }
+});
+
+test('cleanup covers older app exports, including duplicate names, and preserves downloads and recent work', async () => {
+  const root = 'file:///app/formfit_exports/';
+  const items = Array.from({length: 65}, (_, i) => ({ uri: root + i, fileName: 'same.pdf' }));
+  const files = new Set([...items.map(f => f.uri), 'file:///Downloads/FormFit/0', 'cache/ff_upload_123.pdf', 'cache/ff_fast_123.jpg', 'cache/photo.jpg']);
+  const api = await service('localStorage', { 'expo-file-system/legacy': {
+    documentDirectory: 'file:///app/', cacheDirectory: 'cache/',
+    readDirectoryAsync: async dir => [...files].filter(f => f.startsWith(dir)).map(f => f.slice(dir.length)),
+    getInfoAsync: async uri => ({ exists: files.has(uri), size: 100, modificationTime: uri.includes('fast') ? Date.now()/1000 : 1 }),
+    deleteAsync: async uri => files.delete(uri),
+  } });
+  assert.equal(api.distinctFiles([...items, items[0]]).length, 65);
+  await assert.rejects(api.clearAppExports('file:///Downloads/'));
+  assert.equal(await api.clearAppExports(root), true);
+  assert.equal(await api.clearOldCache(), 100);
+  assert.deepEqual([...files], ['file:///Downloads/FormFit/0', 'cache/ff_fast_123.jpg', 'cache/photo.jpg']);
+});

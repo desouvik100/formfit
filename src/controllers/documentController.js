@@ -141,7 +141,7 @@ export async function downloadConvertedFile(req, res) {
 
     fileStream.pipe(res);
 
-    logger.info(`File downloaded: ${jobId} - ${fileInfo.fileName}`);
+    logger.info('File downloaded');
 
   } catch (error) {
     logger.error('Download failed:', error);

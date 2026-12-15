@@ -532,7 +532,7 @@ export default function ImageCompressorScreen() {
                         { color: compressionResult.achieved ? theme.success : '#B45309' },
                       ]}
                     >
-                      -{compressionResult.percentReduced}%
+                      {compressionResult.percentReduced < 0 ? '+' : compressionResult.percentReduced > 0 ? '−' : ''}{Math.abs(compressionResult.percentReduced)}%
                     </Text>
                   </View>
                 </View>

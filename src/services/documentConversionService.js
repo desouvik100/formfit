@@ -72,7 +72,7 @@ export async function createConversionJob(file, conversionType, maxSizeBytes) {
           }
         });
 
-    logger.info(`Conversion job created: ${jobId} (${conversionType})`);
+    logger.info('Conversion job created');
 
     // Store maxSizeBytes on metadata and start async conversion
     const isPremiumLimit = maxSizeBytes > 30 * 1024 * 1024;
@@ -130,7 +130,7 @@ async function processConversionJob(jobId, options = {}) {
       });
     }
 
-    logger.info(`Processing conversion job: ${jobId} (${job.type})`);
+    logger.info('Processing conversion job');
 
     // Perform conversion based on type
     let result;
@@ -164,10 +164,10 @@ async function processConversionJob(jobId, options = {}) {
       inMemoryJobStore.updateJob(jobId, updates);
     }
 
-    logger.info(`Conversion completed: ${jobId} (${updates.conversionTimeMs}ms)`);
+    logger.info('Conversion completed');
 
   } catch (error) {
-    logger.error(`Conversion failed for job ${jobId}:`, error);
+    logger.error('Conversion failed for job');
 
     // Update job with failure
     try {
@@ -364,7 +364,7 @@ export async function deleteConversionJob(jobId) {
     inMemoryJobStore.deleteJob(jobId);
   }
 
-  logger.info(`Deleted conversion job: ${jobId}`);
+  logger.info('Deleted conversion job');
 
   return true;
 }

@@ -1,3 +1,5 @@
+import { clearOldCache } from '../../src/services/localStorage';
+import { formatFileSize } from '../../src/utils/unitConverter';
 import React, { useState, useCallback, useEffect } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +12,7 @@ import { useStorage, AUTO_DELETE_OPTIONS } from '../../src/context/StorageContex
 import { BACKEND_URL } from '../../src/config/api';
 import { usageEnabled, setUsageEnabled } from '../../src/services/analyticsService';
 import { supportsDownloads } from '../../src/services/downloads';
-import { version, published, rateApp, shareApp, openLink } from '../../src/services/support';
+import { version, published, rateApp, shareApp } from '../../src/services/support';
 import { getTempAdFreeRemainingMinutes, showRewardedAd, subscribeAdState,
   hasRewardedAds, needsPrivacyOptions, openAdPrivacy } from '../../src/services/adService';
 
@@ -134,7 +136,13 @@ export default function SettingsScreen() {
             <Text style={{ color: theme.danger, fontWeight: '600' }}>Clear app copies now</Text>
           </TouchableOpacity>}
         </Row>
-        {!!BACKEND_URL && <Row icon="pulse-outline" title="Share diagnostics"
+        <Row icon="sparkles-outline" title={t('cleanCache')} note={t('cacheHint')} action={async () => {
+          try {
+            const bytes = await clearOldCache();
+            Alert.alert(bytes ? formatFileSize(bytes) + ' freed' : 'No old temporary files');
+          } catch { Alert.alert('Could not finish cleanup', 'Try again later.'); }
+        }} />
+        {!!BACKEND_URL && <Row icon="pulse-outline"  title="Share diagnostics"
           note="Usage and errors only. No documents or file names." value={diagnostics}
           change={next => setUsageEnabled(next).then(() => setDiagnostics(next)).catch(error)} />}
         {ads.privacy && <Row icon="shield-outline" title="Ad privacy" action={async () => {
@@ -146,11 +154,9 @@ export default function SettingsScreen() {
         <Row icon="share-social-outline" title="Share FormFit" action={shareApp} />
         {published && <Row icon="star-outline" title="Rate on Google Play" action={rateApp} />}
         <Row icon="document-text-outline" title="Privacy and terms" {...fold('privacy')}>
-          <Text style={[s.note, { color: theme.textSecondary }]}>Local tools work on your phone. Word conversions upload your document after confirmation. Google Play handles Pro purchases.</Text>
-          {!!BACKEND_URL && <View style={s.options}>{['privacy', 'terms'].map(page =>
-            <TouchableOpacity key={page} style={s.clear} onPress={() => openLink(BACKEND_URL + '/' + page)}>
-              <Text style={{ color: theme.badgeText }}>{page === 'terms' ? 'Terms of use' : 'Privacy policy'}</Text>
-            </TouchableOpacity>)}</View>}
+          {['privacy', 'terms'].map(page => <Row key={page} icon="reader-outline"
+            title={page === 'privacy' ? 'Privacy policy' : 'Terms of use'}
+            action={() => router.push({ pathname: '/policies', params: { page } })} />)}
         </Row>
       </Group>
       <Text style={[s.footer, { color: theme.textSecondary }]}>FormFit   ·   v{version}</Text>

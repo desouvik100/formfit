@@ -177,7 +177,7 @@ export function uploadDocument(req, res, next) {
     }
 
     // Log successful upload
-    logger.info(`File uploaded: ${req.file.originalname} (${req.file.size} bytes)`);
+    logger.info('File uploaded');
 
     next();
   });

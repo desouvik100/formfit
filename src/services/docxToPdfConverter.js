@@ -315,7 +315,7 @@ export async function convertDocxToPdf(inputPath, outputPath) {
     const libre = await checkLibreOfficeInstallation();
     if (libre.installed && libre.command) {
       try {
-        logger.info(`Converting DOCX to PDF via LibreOffice (${libre.command}): ${inputPath}`);
+        logger.info('Converting DOCX to PDF via LibreOffice (');
         return await convertDocxWithLibreOffice(libre.command, inputPath, outputPath);
       } catch (err) {
         if (err.code !== 'ENOENT') {
@@ -327,7 +327,7 @@ export async function convertDocxToPdf(inputPath, outputPath) {
       }
     }
 
-    logger.info(`Converting DOCX to PDF via built-in OOXML vector engine: ${inputPath}`);
+    logger.info('Converting DOCX to PDF via built-in OOXML vector engine');
     return await convertDocxXmlToPdf(inputPath, outputPath);
   } catch (error) {
     logger.error('DOCX to PDF conversion failed:', error);

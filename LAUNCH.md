@@ -1,0 +1,30 @@
+# FormFit release checklist
+
+## Review and merge
+
+Use the GitHub comparison from review/formfit-android-launch into main. Check that the working tree is clean before pulling. Avoid discarding local edits. Check the changed app on Android, then merge the pull request. A connected Render service may deploy automatically when main changes.
+
+## Public website
+
+The website folder contains only public files. The mobile app reads the same policy content offline from frontend/src/config/policies.json. Review disclosures, contact details and retention before publishing. Regenerate the pages after policy edits.
+
+From the project root in PowerShell, use your actual Firebase project ID and public AdMob publisher ID. Omit the publisher line before AdMob is configured. A build without a publisher ID removes the local app-ads.txt file. Keep the same ID for every subsequent hosting deployment.
+
+```powershell
+$env:ADMOB_PUBLISHER_ID = 'pub-REPLACE_WITH_YOUR_16_DIGITS'
+node scripts/build-site.mjs
+if ($LASTEXITCODE -ne 0) { throw 'Website build failed' }
+npx.cmd firebase-tools login
+npx.cmd firebase-tools deploy --only hosting --project YOUR_FIREBASE_PROJECT_ID
+```
+
+Set FORMFIT_PLAY_LISTED=true before rebuilding the website only once the public listing works. Use the actual HTTPS website address in the Play listing and verify the /privacy, /terms, /refund, /support and /app-ads.txt URLs in a signed-out browser. Verify app-ads.txt in AdMob.
+
+## Backend and Android
+
+- Deploy the root Dockerfile. For staging, point a separate service at the review branch. Production render.yaml follows main. Use a separate database and no production keys in staging.
+- Supply MONGODB_URI from Atlas through Render. Set CORS_ORIGINS to the website origin, PRIVACY_POLICY_URL and TERMS_URL to the public pages. Configure the Google Play secrets in Render only. See frontend/README.md for product IDs and testing steps.
+- Verify /api/v1/health and check the database status. A healthy HTTP response by itself does not prove MongoDB or Google Play is connected. Test both Word conversions using disposable files.
+- Set EXPO_PUBLIC_API_URL to the backend origin. Keep live ads, Play listing links and checkout off until the corresponding accounts and tests are ready. Use license testers for payment testing. The Android client checks purchases at startup, on resume after a minute and every 15 minutes while active with a cached plan or pending verification. Offline benefits expire within 24 hours. Refund updates are not instantaneous.
+- Test a cold service, interrupted payments, confirmed revocation, denied storage, clearing more than 50 app copies and retrieving independent Downloads copies. Verify the offline policy pages and English, Bengali and Hindi home navigation. Other tool screens still use English.
+- Run the release tests from frontend with node --experimental-vm-modules --test checks/release.cjs. Run npx.cmd expo run:android for local device testing.
