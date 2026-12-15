@@ -43,7 +43,7 @@ function Row({ icon, title, note, action, value, change, expanded, children }) {
         <Text style={[s.title, { color: theme.text }]}>{title}</Text>
         {!!note && <Text style={[s.note, { color: theme.textSecondary }]}>{note}</Text>}
       </View>
-      {change ? <Switch accessibilityLabel={title} value={value} onValueChange={change}
+      {change ? <Switch accessibilityLabel={title} accessibilityHint={typeof note === 'string' ? note : undefined} value={value} onValueChange={change}
         trackColor={{ true: theme.primary, false: theme.borderStrong }} /> :
         action && <Ionicons name={children ? expanded ? 'chevron-up' : 'chevron-down' : 'chevron-forward'}
           size={17} color={theme.textSecondary} />}
@@ -156,18 +156,18 @@ export default function SettingsScreen() {
             Alert.alert(bytes ? formatFileSize(bytes) + ' freed' : 'No old temporary files');
           } catch { Alert.alert('Could not finish cleanup', 'Try again later.'); }
         }} />
-        {Platform.OS === 'android' && analytics === null && <Row icon="bar-chart-outline"
-          title="Share app analytics"
+        {Platform.OS === 'android' && (__DEV__ || (tools?.analyticsEnabled && tools?.setAnalyticsEnabled)) && analytics === null && <Row icon="bar-chart-outline"
+          title="Help improve DocSahayak"
           note={analyticsError ? 'Could not read your preference. Tap to retry.'
             : !tools?.analyticsEnabled || !tools?.setAnalyticsEnabled
               ? (__DEV__ ? 'Missing native analytics support. Rebuild Android with the Firebase configuration.' : 'Unavailable in this version.')
               : 'Checking your preference…'}
           action={analyticsError ? readAnalytics : undefined} />}
-        {analytics !== null && <Row icon="bar-chart-outline" title="Share app analytics"
-          note="Send app activity and device information to Google Analytics for Firebase. Documents and file names stay out of analytics."
+        {analytics !== null && <Row icon="bar-chart-outline" title="Help improve DocSahayak"
+          note="Share app usage and device details with Google Analytics for Firebase. Excludes documents and file names."
           value={analytics} change={next => tools.setAnalyticsEnabled(next).then(() => setAnalytics(next)).catch(error)} />}
         {!!BACKEND_URL && <Row icon="pulse-outline"  title="Share diagnostics"
-          note="Usage and errors only. No documents or file names." value={diagnostics}
+          note="Send usage and error reports to DocSahayak. Excludes documents and file names." value={diagnostics}
           change={next => setUsageEnabled(next).then(() => setDiagnostics(next)).catch(error)} />}
         {ads.privacy && <Row icon="shield-outline" title="Ad privacy" action={async () => {
           if (!(await openAdPrivacy())) Alert.alert('Please try again later.');
