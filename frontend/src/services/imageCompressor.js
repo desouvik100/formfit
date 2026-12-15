@@ -84,7 +84,7 @@ export const compressImageToTarget = async ({
     let fastUri = sourceUri;
     if (dpi && (normalizedFmt === 'jpg' || normalizedFmt === 'png')) {
       try {
-        const destTmp = `${FileSystem.cacheDirectory}ff_fast_${Date.now()}.${normalizedFmt}`;
+        const destTmp = `${FileSystem.cacheDirectory}ds_fast_${Date.now()}.${normalizedFmt}`;
         await FileSystem.copyAsync({ from: sourceUri, to: destTmp });
         await embedImageDpiOnFile(destTmp, normalizedFmt, dpi);
         fastUri = destTmp;

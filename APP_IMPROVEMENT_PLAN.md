@@ -1,12 +1,12 @@
-# FormFit App Improvement Plan
-## Making FormFit a Top-Tier Document Utility
+# DocSahayak App Improvement Plan
+## Making DocSahayak a Top-Tier Document Utility
 
 ---
 
 ## 🎯 Core Value Proposition Analysis
 
 **Current State:**
-FormFit is a document preparation utility for Android with offline-first image editing and PDF operations.
+DocSahayak is a document preparation utility for Android with offline-first image editing and PDF operations.
 
 **Competitive Advantage:**
 - Offline-first (works without internet)
@@ -40,7 +40,7 @@ npm install react-native-onboarding-swiper
 ```
 
 **Screens:**
-1. "Welcome to FormFit" - Core value prop
+1. "Welcome to DocSahayak" - Core value prop
 2. "Edit Photos Offline" - Demo passport photo feature
 3. "Convert Documents" - Show PDF→DOCX capability
 
@@ -593,7 +593,7 @@ interstitial.addAdEventListener(AdEventType.LOADED, () => {
 ```javascript
 // Generate referral code
 const referralCode = generateReferralCode(userId);
-const shareMessage = `Try FormFit! Use my code ${referralCode} for free premium. https://formfit.app/ref/${referralCode}`;
+const shareMessage = `Try DocSahayak! Use my code ${referralCode} for free premium. https://docsahayak-78d8a.web.app/ref/${referralCode}`;
 ```
 
 ---
@@ -744,7 +744,7 @@ npx expo install expo-localization i18n-js
 *Priority: MEDIUM - Long-term growth*
 
 #### 6.1 App Store Optimization (ASO)
-**Title:** "FormFit: PDF Scanner & Editor"
+**Title:** "DocSahayak: PDF Scanner & Editor"
 **Subtitle:** "Convert, Edit, Sign Documents"
 
 **Keywords:**
@@ -769,7 +769,7 @@ npx expo install expo-localization i18n-js
 
 **Features:**
 - "Share your before/after" (passport photo)
-- "Created with FormFit" watermark (removable with premium)
+- "Created with DocSahayak" watermark (removable with premium)
 - Share to Instagram Stories (branded template)
 
 ---
@@ -983,7 +983,7 @@ npx expo install expo-local-authentication
 
 ### 9. **Competitor Analysis** 🔍
 
-| Feature | FormFit | CamScanner | Adobe Scan | Microsoft Lens |
+| Feature | DocSahayak | CamScanner | Adobe Scan | Microsoft Lens |
 |---------|---------|------------|------------|----------------|
 | Offline editing | ✅ | ❌ | ❌ | ❌ |
 | OCR | ⚠️ Coming | ✅ | ✅ | ✅ |
@@ -1035,7 +1035,7 @@ npx expo install expo-local-authentication
 ---
 
 #### 10.4 Voice Commands
-**What:** "Hey FormFit, scan this document"
+**What:** "Hey DocSahayak, scan this document"
 **Why:** Hands-free operation
 
 ---
@@ -1182,7 +1182,7 @@ Net profit: $3,914/month
 
 ---
 
-## 🏆 What Makes FormFit Better Than Competitors
+## 🏆 What Makes DocSahayak Better Than Competitors
 
 ### Unique Selling Points (USPs)
 
@@ -1194,13 +1194,13 @@ Net profit: $3,914/month
 
 2. **All-in-One Utility**
    - Most competitors do 1-2 things
-   - FormFit does everything: scan, edit, convert, sign
+   - DocSahayak does everything: scan, edit, convert, sign
    - **Tagline:** "One app for all document needs"
 
 3. **Generous Free Tier**
    - CamScanner: 5 scans/day free
    - Adobe Scan: Paywall after 5 scans
-   - FormFit: 3 conversions/hour (72/day!)
+   - DocSahayak: 3 conversions/hour (72/day!)
    - **Tagline:** "Actually free, not freemium"
 
 4. **Fast & Lightweight**

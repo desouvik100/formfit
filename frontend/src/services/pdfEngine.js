@@ -1,5 +1,5 @@
 /**
- * FormFit PDF Studio Engine
+ * DocSahayak PDF Studio Engine
  * Pure offline document processing: Image-to-PDF, N-Up Printable Passport Sheets, PDF Merge, Split, Inspect.
  * ZERO server upload - 100% device memory execution.
  */
@@ -343,7 +343,7 @@ export const mergePdfDocuments = async (pdfUris = []) => {
 
   const mergedBytes = await mergedDoc.save();
 
-  const outputFileName = `formfit_merged_${Date.now()}.pdf`;
+  const outputFileName = `docsahayak_merged_${Date.now()}.pdf`;
   const destUri = `${FileSystem.cacheDirectory}${outputFileName}`;
 
   await writePdfToFile(destUri, mergedBytes);
@@ -389,7 +389,7 @@ export const splitPdfDocument = async ({ pdfUri, pageIndices = [] }) => {
 
   const extractedBytes = await extractedDoc.save();
 
-  const outputFileName = `formfit_split_${Date.now()}.pdf`;
+  const outputFileName = `docsahayak_split_${Date.now()}.pdf`;
   const destUri = `${FileSystem.cacheDirectory}${outputFileName}`;
 
   await writePdfToFile(destUri, extractedBytes);

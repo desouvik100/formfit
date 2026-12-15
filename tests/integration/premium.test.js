@@ -50,7 +50,7 @@ beforeAll(async () => {
   
   // Set feature enabled
   process.env.PREMIUM_VERIFICATION_ENABLED = 'true';
-  process.env.GOOGLE_PLAY_PACKAGE_NAME = 'com.formfit.app';
+  process.env.GOOGLE_PLAY_PACKAGE_NAME = 'com.souvikde.docsahayak';
   process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL = 'test@test.iam.gserviceaccount.com';
   process.env.GOOGLE_PLAY_PRIVATE_KEY = '-----BEGIN PRIVATE KEY-----\nMOCK_KEY\n-----END PRIVATE KEY-----';
 });
@@ -71,8 +71,8 @@ describe('POST /api/v1/premium/verify', () => {
     const response = await request(app)
       .post('/api/v1/premium/verify')
       .send({
-        productId: 'formfit_premium_lifetime',
-        packageName: 'com.formfit.app'
+        productId: 'docsahayak_premium_lifetime',
+        packageName: 'com.souvikde.docsahayak'
       })
       .expect(400);
 
@@ -86,7 +86,7 @@ describe('POST /api/v1/premium/verify', () => {
       .post('/api/v1/premium/verify')
       .send({
         purchaseToken: 'test_purchase_token_12345',
-        packageName: 'com.formfit.app'
+        packageName: 'com.souvikde.docsahayak'
       })
       .expect(400);
 
@@ -100,7 +100,7 @@ describe('POST /api/v1/premium/verify', () => {
       .post('/api/v1/premium/verify')
       .send({
         purchaseToken: 'test_purchase_token_12345',
-        productId: 'formfit_premium_lifetime'
+        productId: 'docsahayak_premium_lifetime'
       })
       .expect(400);
 
@@ -114,8 +114,8 @@ describe('POST /api/v1/premium/verify', () => {
       .post('/api/v1/premium/verify')
       .send({
         purchaseToken: 'short',
-        productId: 'formfit_premium_lifetime',
-        packageName: 'com.formfit.app'
+        productId: 'docsahayak_premium_lifetime',
+        packageName: 'com.souvikde.docsahayak'
       })
       .expect(400);
 
@@ -130,7 +130,7 @@ describe('POST /api/v1/premium/verify', () => {
       .send({
         purchaseToken: 'test_purchase_token_12345',
         productId: 'invalid product with spaces!',
-        packageName: 'com.formfit.app'
+        packageName: 'com.souvikde.docsahayak'
       })
       .expect(400);
 
@@ -144,7 +144,7 @@ describe('POST /api/v1/premium/verify', () => {
       .post('/api/v1/premium/verify')
       .send({
         purchaseToken: 'test_purchase_token_12345',
-        productId: 'formfit_premium_lifetime',
+        productId: 'docsahayak_premium_lifetime',
         packageName: 'InvalidPackageName'
       })
       .expect(400);
@@ -159,7 +159,7 @@ describe('POST /api/v1/premium/verify', () => {
       .post('/api/v1/premium/verify')
       .send({
         purchaseToken: 'test_purchase_token_12345',
-        productId: 'formfit_premium_lifetime',
+        productId: 'docsahayak_premium_lifetime',
         packageName: 'com.other.app'
       })
       .expect(400);
@@ -172,7 +172,7 @@ describe('POST /api/v1/premium/verify', () => {
   test('should accept valid product ID formats', async () => {
     const validProductIds = [
       'premium_lifetime',
-      'formfit_premium',
+      'docsahayak_premium',
       'premium-subscription',
       'premium.v2'
     ];
@@ -184,7 +184,7 @@ describe('POST /api/v1/premium/verify', () => {
         .send({
           purchaseToken: 'test_purchase_token_12345',
           productId,
-          packageName: 'com.formfit.app'
+          packageName: 'com.souvikde.docsahayak'
         });
 
       // Will fail at Google Play API (not configured in test), 
@@ -203,8 +203,8 @@ describe('POST /api/v1/premium/verify', () => {
       .set('X-Forwarded-For', '10.2.0.3')
       .send({
         purchaseToken: 'test_purchase_token_12345',
-        productId: 'formfit_premium_lifetime',
-        packageName: 'com.formfit.app'
+        productId: 'docsahayak_premium_lifetime',
+        packageName: 'com.souvikde.docsahayak'
       })
       .expect(502);
 
@@ -219,8 +219,8 @@ describe('POST /api/v1/premium/verify', () => {
   test('should enforce rate limiting', async () => {
     const verificationData = {
       purchaseToken: 'test_purchase_token_12345',
-      productId: 'formfit_premium_lifetime',
-      packageName: 'com.formfit.app'
+      productId: 'docsahayak_premium_lifetime',
+      packageName: 'com.souvikde.docsahayak'
     };
 
     // Submit 10 requests (the limit per minute) from dedicated IP
@@ -248,8 +248,8 @@ describe('POST /api/v1/premium/verify', () => {
       .set('X-Forwarded-For', '10.2.0.4')
       .send({
         purchaseToken: 'test_purchase_token_12345',
-        productId: 'formfit_premium_lifetime',
-        packageName: 'com.formfit.app'
+        productId: 'docsahayak_premium_lifetime',
+        packageName: 'com.souvikde.docsahayak'
       });
 
     expect(response.headers['ratelimit-limit']).toBeDefined();
@@ -291,7 +291,7 @@ describe('PurchaseVerification Model', () => {
     const verification = new PurchaseVerification({
       purchaseTokenHash: 'abc123hash',
       productId: 'premium_lifetime',
-      packageName: 'com.formfit.app',
+      packageName: 'com.souvikde.docsahayak',
       purchaseState: 0,
       isActive: true
     });
@@ -308,7 +308,7 @@ describe('PurchaseVerification Model', () => {
     const data = {
       purchaseTokenHash: 'duplicate_hash',
       productId: 'premium_lifetime',
-      packageName: 'com.formfit.app',
+      packageName: 'com.souvikde.docsahayak',
       purchaseState: 0
     };
 
@@ -324,7 +324,7 @@ describe('PurchaseVerification Model', () => {
     const verification = await new PurchaseVerification({
       purchaseTokenHash: 'test_hash',
       productId: 'premium_lifetime',
-      packageName: 'com.formfit.app',
+      packageName: 'com.souvikde.docsahayak',
       purchaseState: 0,
       isActive: true
     }).save();
@@ -338,7 +338,7 @@ describe('PurchaseVerification Model', () => {
     await new PurchaseVerification({
       purchaseTokenHash: 'active_hash',
       productId: 'premium_lifetime',
-      packageName: 'com.formfit.app',
+      packageName: 'com.souvikde.docsahayak',
       purchaseState: 0,
       isActive: true
     }).save();

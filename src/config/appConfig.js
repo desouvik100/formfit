@@ -104,9 +104,9 @@ export const getAppConfig = () => {
 
       // Canonical Google Play Console Product & Subscription IDs
       productIds: {
-        lifetime: 'formfit_premium_lifetime',
-        monthly: 'formfit_premium_monthly',
-        yearly: 'formfit_premium_yearly'
+        lifetime: 'docsahayak_premium_lifetime',
+        monthly: 'docsahayak_premium_monthly',
+        yearly: 'docsahayak_premium_yearly'
       },
 
       // Reference Pricing (Localized prices fetched directly from Google Play Billing)

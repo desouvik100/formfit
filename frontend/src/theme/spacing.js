@@ -1,5 +1,5 @@
 /**
- * FormFit Design System - Spacing & Elevation
+ * DocSahayak Design System - Spacing & Elevation
  * Clean rounded geometry & ambient multi-surface depth
  */
 
@@ -49,7 +49,7 @@ export const shadows = {
     elevation: 2,
   },
   elevated: {
-    shadowColor: '#17132B',
+    shadowColor: '#171541',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.1,
     shadowRadius: 18,

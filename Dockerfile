@@ -1,4 +1,4 @@
-# Dockerfile for FormFit Backend with LibreOffice
+# Dockerfile for DocSahayak Backend with LibreOffice
 # Optimized for Render.com, Railway.app, and Fly.io
 
 FROM node:24-bookworm-slim

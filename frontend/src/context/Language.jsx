@@ -4,7 +4,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import { useTheme } from './ThemeContext';
 
 const labels = {
-  rate: ['Rate FormFit on Google Play', 'Google Play-তে FormFit রেট করুন', 'Google Play पर FormFit को रेट करें'],
+  rate: ['Rate DocSahayak on Google Play', 'Google Play-তে DocSahayak রেট করুন', 'Google Play पर DocSahayak को रेट करें'],
   photoTools: ['Photos and forms', 'ছবি ও ফর্ম', 'फ़ोटो और फ़ॉर्म'],
   passport: ['ID photos', 'পরিচয়পত্রের ছবি', 'आईडी फ़ोटो'],
   'photo-resize': ['Resize photo', 'ছবির মাপ বদলান', 'फ़ोटो का आकार बदलें'],
@@ -71,7 +71,7 @@ export const useLanguage = () => useContext(Language);
 export function LanguageProvider({ children }) {
   const [index, setIndex] = useState(0);
   useEffect(() => {
-    AsyncStorage.getItem('formfit.language')
+    AsyncStorage.getItem('docsahayak.language')
       .then((v) => {
         if (v === '1' || v === '2') setIndex(Number(v));
       })
@@ -79,7 +79,7 @@ export function LanguageProvider({ children }) {
   }, []);
   function choose(i) {
     setIndex(i);
-    AsyncStorage.setItem('formfit.language', String(i)).catch(() => {});
+    AsyncStorage.setItem('docsahayak.language', String(i)).catch(() => {});
   }
   const t = (key) => labels[key]?.[index] || key;
   return <Language.Provider value={{ t, index, choose }}>{children}</Language.Provider>;
@@ -96,7 +96,7 @@ export function LanguagePicker() {
           key={label}
           onPress={() => choose(i)}
           style={{
-            backgroundColor: i === index ? '#5331CE' : theme.surfaceSubtle,
+            backgroundColor: i === index ? '#4338CA' : theme.surfaceSubtle,
             padding: 12,
             flex: 1,
             borderRadius: 14,

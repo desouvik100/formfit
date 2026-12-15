@@ -54,7 +54,7 @@ This will:
 
 You should see:
 - ✅ Onboarding screens (first time only)
-- ✅ FormFit home screen
+- ✅ DocSahayak home screen
 - ✅ "Backend connected" status
 
 **Try this:**
@@ -85,7 +85,7 @@ You should see:
 **Solution 2 - Check Backend:**
 
 1. Look at Backend window (Window 1)
-2. Should show: `🚀 FormFit API Server Started - Port: 3008`
+2. Should show: `🚀 DocSahayak API Server Started - Port: 3008`
 3. If not running, restart: `START_ON_DEVICE.bat`
 
 **Solution 3 - Check WiFi:**
@@ -273,7 +273,7 @@ App installs and runs directly via USB!
 
 **Or run:**
 ```
-STOP_FORMFIT.bat
+STOP_DOCSAHAYAK.bat
 ```
 
 ---
@@ -284,7 +284,7 @@ STOP_FORMFIT.bat
 - [ ] Phone and PC on same WiFi
 - [ ] Double-clicked `START_ON_DEVICE.bat`
 - [ ] Two windows opened (Backend + Expo)
-- [ ] Backend shows: "🚀 FormFit API Server Started"
+- [ ] Backend shows: "🚀 DocSahayak API Server Started"
 - [ ] Expo shows QR code
 - [ ] Scanned QR code in Expo Go app
 - [ ] App loaded on phone

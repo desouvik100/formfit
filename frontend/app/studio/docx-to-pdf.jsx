@@ -267,7 +267,7 @@ export default function DocxToPdfScreen() {
                   <View style={{ flex: 1, marginLeft: 10 }}>
                     <Text style={[styles.resultTitle, { color: theme.text }]}>PDF Document Ready</Text>
                     <Text style={[styles.resultSub, { color: theme.textSecondary }]}>
-                      Ready to view in FormFit Reader or share
+                      Ready to view in DocSahayak Reader or share
                     </Text>
                   </View>
                 </View>

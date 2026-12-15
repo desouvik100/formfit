@@ -2,16 +2,16 @@ import { distinctFiles, clearAppExports } from '../services/localStorage';
 import { Alert } from 'react-native';
 import { publishCopy, supportsDownloads } from '../services/downloads';
 import * as FS from 'expo-file-system/legacy';
-import { FORMFIT_DIR } from '../utils/fileUtils';
+import { DOCSAHAYAK_DIR } from '../utils/fileUtils';
 import { trackConversion } from '../services/analyticsService';
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatFileSize } from '../utils/unitConverter';
 import { deleteLocalFile, listDiskExportedFiles } from '../utils/fileUtils';
 
-const DOWNLOAD_KEY = '@formfit_download_copies';
-const STORAGE_KEY = '@formfit_recent_files';
-const AUTO_DELETE_KEY = '@formfit_auto_delete_policy';
+const DOWNLOAD_KEY = '@docsahayak_download_copies';
+const STORAGE_KEY = '@docsahayak_recent_files';
+const AUTO_DELETE_KEY = '@docsahayak_auto_delete_policy';
 
 export const AUTO_DELETE_OPTIONS = [
   { id: 'off', label: 'Off', ms: 0 },
@@ -122,7 +122,7 @@ export const StorageProvider = ({ children }) => {
     for (const entry of items) {
       const ts = Number(entry.createdAt || now);
       if (now - ts > opt.ms) {
-        if (entry.uri?.startsWith(FORMFIT_DIR)) {
+        if (entry.uri?.startsWith(DOCSAHAYAK_DIR)) {
           if (!(await deleteLocalFile(entry.uri))) kept.push(entry);
         }
       } else {
@@ -164,7 +164,7 @@ export const StorageProvider = ({ children }) => {
       for (const s of storedList) {
         if (s.uri && fileMap.has(s.uri)) {
           fileMap.set(s.uri, { ...fileMap.get(s.uri), ...s });
-        } else if (s.uri && !s.uri.startsWith(FORMFIT_DIR)) {
+        } else if (s.uri && !s.uri.startsWith(DOCSAHAYAK_DIR)) {
           fileMap.set(s.uri, s);
         }
       }
@@ -241,11 +241,11 @@ export const StorageProvider = ({ children }) => {
   async function renameExport(item, input) {
     const base=input.trim();
     if (!/^[\p{L}\p{M}\p{N} _()-]{1,72}$/u.test(base)) throw new Error('Use a short name with letters, numbers, spaces, dashes or brackets.');
-    if (!item.uri.startsWith(FORMFIT_DIR) || item.uri.slice(FORMFIT_DIR.length).includes('/'))
-      throw new Error('Only FormFit exports can be renamed.');
+    if (!item.uri.startsWith(DOCSAHAYAK_DIR) || item.uri.slice(DOCSAHAYAK_DIR.length).includes('/'))
+      throw new Error('Only DocSahayak exports can be renamed.');
     const ext = item.fileName.match(/\.[a-z0-9]+$/i)?.[0];
     if (!ext) throw new Error('Unknown file type.');
-    const fileName=base+ext, uri=FORMFIT_DIR+fileName;
+    const fileName=base+ext, uri=DOCSAHAYAK_DIR+fileName;
     if (uri===item.uri) return;
     if ((await FS.getInfoAsync(uri)).exists) throw new Error('This name is already in use.');
     await FS.moveAsync({from:item.uri,to:uri});
@@ -259,7 +259,7 @@ export const StorageProvider = ({ children }) => {
     try {
       const ids = new Set(Array.isArray(id) ? id : [id]);
       for (const file of recentFiles) {
-        if (ids.has(file.id) && file.uri?.startsWith(FORMFIT_DIR) && !(await deleteLocalFile(file.uri))) {
+        if (ids.has(file.id) && file.uri?.startsWith(DOCSAHAYAK_DIR) && !(await deleteLocalFile(file.uri))) {
           ids.delete(file.id);
           Alert.alert('File could not be removed', file.fileName);
         }
@@ -274,7 +274,7 @@ export const StorageProvider = ({ children }) => {
 
   const clearAllRecentFiles = async () => {
     try {
-      if (!(await clearAppExports(FORMFIT_DIR))) throw new Error('Remaining exports');
+      if (!(await clearAppExports(DOCSAHAYAK_DIR))) throw new Error('Remaining exports');
       await AsyncStorage.removeItem(STORAGE_KEY);
       setRecentFiles([]);
     } catch {

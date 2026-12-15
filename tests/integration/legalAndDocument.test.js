@@ -82,7 +82,7 @@ describe('Legal Pages & Document API', () => {
       sections: [
         {
           children: [
-            new Paragraph({ text: 'FormFit Test Document', heading: HeadingLevel.HEADING_1 }),
+            new Paragraph({ text: 'DocSahayak Test Document', heading: HeadingLevel.HEADING_1 }),
             new Paragraph('Generated DOCX-to-PDF integration test paragraph with smart quotes \u201Chello\u201D.')
           ]
         }

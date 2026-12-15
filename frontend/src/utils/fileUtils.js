@@ -1,5 +1,5 @@
 /**
- * FormFit Local File Storage & Sharing Utilities
+ * DocSahayak Local File Storage & Sharing Utilities
  * Multi-layer fallback for Android scoped storage & cache URIs.
  */
 
@@ -10,12 +10,12 @@ import * as Print from 'expo-print';
 import { formatFileSize } from './unitConverter';
 import { base64ToUint8 } from './zipUtils';
 
-export const FORMFIT_DIR = `${FileSystem.documentDirectory}formfit_exports/`;
+export const DOCSAHAYAK_DIR = `${FileSystem.documentDirectory}docsahayak_exports/`;
 
 /**
  * Ensure destination directory exists
  */
-export const ensureDirectoryExists = async (dir = FORMFIT_DIR) => {
+export const ensureDirectoryExists = async (dir = DOCSAHAYAK_DIR) => {
   try {
     const dirInfo = await FileSystem.getInfoAsync(dir);
     if (!dirInfo.exists) {
@@ -43,7 +43,7 @@ export const uint8ToBase64 = (bytes) => {
 /**
  * Write a raw base64 string to a temporary cache file (used by image pixel processors)
  */
-export const writeBase64TempFile = async (base64Data, prefix = 'ff_tmp', ext = 'jpg') => {
+export const writeBase64TempFile = async (base64Data, prefix = 'ds_tmp', ext = 'jpg') => {
   const cleanBase64 = base64Data.replace(/^data:[^;]+;base64,/, '');
   const cleanExt = ext.replace(/^\./, '').toLowerCase();
   const tempUri = `${FileSystem.cacheDirectory}${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${cleanExt}`;
@@ -69,12 +69,12 @@ export const readFileAsBase64 = async (uri) => {
 };
 
 /**
- * Save an output file to permanent local FormFit storage
+ * Save an output file to permanent local DocSahayak storage
  * Includes streaming fallback when Android OS rejects copyAsync from cache/Print
  */
 export const saveExportedFile = async (
   sourceUri,
-  fileNamePrefix = 'formfit_export',
+  fileNamePrefix = 'docsahayak_export',
   extension = 'jpg'
 ) => {
   const timestamp = Date.now();
@@ -82,7 +82,7 @@ export const saveExportedFile = async (
   const destFileName = `${fileNamePrefix}_${timestamp}.${sanitizedExt}`;
 
   await ensureDirectoryExists();
-  const destUri = `${FORMFIT_DIR}${destFileName}`;
+  const destUri = `${DOCSAHAYAK_DIR}${destFileName}`;
 
   // Strategy 1: Fast native copyAsync
   try {
@@ -183,7 +183,7 @@ export const getFileMetadata = async (fileUri) => {
 export const shareFile = async (
   fileUri,
   mimeType = 'image/jpeg',
-  dialogTitle = 'Share FormFit Document'
+  dialogTitle = 'Share DocSahayak Document'
 ) => {
   const isAvailable = await Sharing.isAvailableAsync();
   if (!isAvailable) {
@@ -270,12 +270,12 @@ export const deleteLocalFile = async (fileUri) => {
 export const listDiskExportedFiles = async () => {
   try {
     await ensureDirectoryExists();
-    const fileNames = await FileSystem.readDirectoryAsync(FORMFIT_DIR);
+    const fileNames = await FileSystem.readDirectoryAsync(DOCSAHAYAK_DIR);
     const items = [];
 
     for (const name of fileNames) {
       try {
-        const uri = `${FORMFIT_DIR}${name}`;
+        const uri = `${DOCSAHAYAK_DIR}${name}`;
         const info = await FileSystem.getInfoAsync(uri);
 
         if (info.exists && !info.isDirectory) {
@@ -345,7 +345,7 @@ export const stageReadableFileForUpload = async (sourceUri, expectedExt = '.pdf'
     }
   }
 
-  const destUri = `${FileSystem.cacheDirectory}ff_upload_${Date.now()}_${Math.random().toString(36).slice(2, 6)}${cleanExt}`;
+  const destUri = `${FileSystem.cacheDirectory}ds_upload_${Date.now()}_${Math.random().toString(36).slice(2, 6)}${cleanExt}`;
 
   // Layer 1: Native copyAsync (works when within app scope)
   try {

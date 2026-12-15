@@ -1,5 +1,5 @@
 /**
- * FormFit Signature Studio Engine
+ * DocSahayak Signature Studio Engine
  * Aspect-preserving signature fitting + real Canvas 2D shadow-free ink cleaning + strict KB optimization.
  */
 

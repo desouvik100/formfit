@@ -1,5 +1,5 @@
 /**
- * FormFit Precision Unit & Dimension Converter
+ * DocSahayak Precision Unit & Dimension Converter
  */
 
 export const DPI_OPTIONS = [72, 150, 200, 300, 600];

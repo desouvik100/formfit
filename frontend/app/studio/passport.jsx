@@ -192,7 +192,7 @@ export default function PassportStudioScreen() {
 
         const saved = await saveExportedFile(
           pdfSheet.uri,
-          `formfit_${selectedPreset.id}_sheet_${printCopies}`,
+          `docsahayak_${selectedPreset.id}_sheet_${printCopies}`,
           'pdf'
         );
 
@@ -215,7 +215,7 @@ export default function PassportStudioScreen() {
       } else {
         const saved = await saveExportedFile(
           exportedResult.uri,
-          `formfit_${selectedPreset.id}_photo`,
+          `docsahayak_${selectedPreset.id}_photo`,
           'jpg'
         );
 
@@ -711,7 +711,7 @@ export default function PassportStudioScreen() {
                     style={[styles.exportMainBtn, { backgroundColor: theme.primary }]}
                   >
                     <Ionicons name="download-outline" size={18} color="#FFFFFF" />
-                    <Text style={styles.exportMainBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
+                    <Text style={styles.exportMainBtnText}>{autoDownload ? 'Download' : 'Save in DocSahayak'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

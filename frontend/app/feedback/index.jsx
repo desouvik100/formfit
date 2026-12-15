@@ -10,7 +10,7 @@ import Header from '../../src/components/common/Header';
 
 const topics = { bug: 'Report a bug', feature: 'Suggest a tool', support: 'Get help', general: 'Other' };
 const questions = [
-  ['Where are my exports?', 'Open My files in FormFit. With Auto-download on, Android 10 or later also saves a copy in Downloads / FormFit. Use the three dots beside a file to download it again.'],
+  ['Where are my exports?', 'Open My files in DocSahayak. With Auto-download on, Android 10 or later also saves a copy in Downloads / DocSahayak. Use the three dots beside a file to download it again.'],
   ['Can I work offline?', 'Resize photos, clean signatures and edit PDFs on your phone. Word conversion and purchase verification need an internet connection.'],
   ['I paid but still see Free', 'Use the Google Play account that made the purchase. Check the payment status, then open Settings → Compare Free and Pro → Restore purchases. If payment is pending, wait for confirmation. Do not pay again.'],
 ];
@@ -33,7 +33,7 @@ export default function FeedbackScreen() {
       const result = await submitFeedback({ category, message });
       if (!result?.success) throw Error();
       setMessage('');
-      Alert.alert('Feedback received', 'Thank you for helping improve FormFit.');
+      Alert.alert('Feedback received', 'Thank you for helping improve DocSahayak.');
     } catch {
       Alert.alert('Feedback could not be confirmed', 'Your message is still here. You can send it by email instead.');
     } finally { setBusy(false); }
@@ -55,7 +55,7 @@ export default function FeedbackScreen() {
           <Text selectable style={[s.address, { color: theme.badgeText }]}>{supportEmail}</Text>
           <View style={s.topics}>{Object.entries(topics).map(([id, label]) =>
             <TouchableOpacity key={id} accessibilityRole="button" accessibilityState={{ selected: category === id }}
-              onPress={() => setCategory(id)} style={[s.chip, { backgroundColor: category === id ? '#5836CC' : theme.surfaceSubtle }]}>
+              onPress={() => setCategory(id)} style={[s.chip, { backgroundColor: category === id ? '#4338CA' : theme.surfaceSubtle }]}>
               <Text style={{ color: category === id ? 'white' : theme.text, fontWeight: '600' }}>{label}</Text>
             </TouchableOpacity>)}</View>
           <TextInput accessibilityLabel="Feedback" placeholder="What would you like us to know?"
@@ -69,7 +69,7 @@ export default function FeedbackScreen() {
           <Text style={sub}>Review and send the message in your email app.</Text>
           {!!BACKEND_URL && <>
             <TouchableOpacity disabled={busy} style={s.secondary} onPress={() => send(false)}>
-              <Text style={{ color: theme.badgeText, fontWeight: '700' }}>Submit directly to FormFit</Text>
+              <Text style={{ color: theme.badgeText, fontWeight: '700' }}>Submit directly to DocSahayak</Text>
             </TouchableOpacity>
             <Text style={sub}>Includes your device model, OS and app version.</Text>
           </>}
@@ -90,7 +90,7 @@ const s = StyleSheet.create({
   topics: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 15 },
   chip: { padding: 12, borderRadius: 14 },
   input: { minHeight: 124, padding: 14, textAlignVertical: 'top', fontSize: 15, borderRadius: 14, marginBottom: 5 },
-  button: { flexDirection: 'row', gap: 10, backgroundColor: '#5836CC', borderRadius: 14, alignItems: 'center', justifyContent: 'center', padding: 15, marginTop: 16, marginBottom: 8 },
+  button: { flexDirection: 'row', gap: 10, backgroundColor: '#4338CA', borderRadius: 14, alignItems: 'center', justifyContent: 'center', padding: 15, marginTop: 16, marginBottom: 8 },
   label: { color: 'white', fontWeight: '700', fontSize: 16 },
   secondary: { alignItems: 'center', paddingVertical: 16 },
 });

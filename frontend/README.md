@@ -1,4 +1,4 @@
-# FormFit for Android
+# DocSahayak for Android
 
 Start with one promise for students and job applicants. Pick a photo limit, check the result, then save it without signing in or watching a video. Photo tools, PDF merge, split, compression and PDF creation work locally. Word conversion uploads a document after the user confirms the destination.
 
@@ -22,9 +22,9 @@ Copy .env.example to .env.local for local testing. Set the corresponding variabl
 
 | Variable | Value |
 | --- | --- |
-| EXPO_PUBLIC_API_URL | Verified HTTPS origin of your FormFit backend without a path. Leave empty to disable uploads. Development also accepts HTTP for a local test server. |
-| FORMFIT_LIVE_ADS | Keep false during testing. Set true only for the production Android build. |
-| ADMOB_ANDROID_APP_ID | Your AdMob application ID for com.formfit.app, containing a tilde |
+| EXPO_PUBLIC_API_URL | Verified HTTPS origin of your DocSahayak backend without a path. Leave empty to disable uploads. Development also accepts HTTP for a local test server. |
+| DOCSAHAYAK_LIVE_ADS | Keep false during testing. Set true only for the production Android build. |
+| ADMOB_ANDROID_APP_ID | Your AdMob application ID for com.souvikde.docsahayak, containing a tilde |
 | EXPO_PUBLIC_ADMOB_BANNER_ID | Your anchored adaptive banner unit ID, containing a slash |
 | EXPO_PUBLIC_ADMOB_REWARDED_ID | Your distinct rewarded video unit ID, containing a slash |
 
@@ -40,7 +40,7 @@ Debug builds use Google sample units. Releases without live configuration reques
 
 ## First listing and revenue check
 
-Suggested title: **FormFit: Photo Size & PDF**
+Suggested title: **DocSahayak – PDF & Photo Tools**
 
 Short description: **Resize photos to a KB limit, clean signatures and merge PDFs offline.**
 
@@ -52,13 +52,13 @@ Compare completed tasks, rejected uploads and repeat use before changing ad plac
 
 ## Application tools review
 
-Use the review branch on a physical Android phone before release. This update adds a local Expo module under modules/formfit. A previous APK or Metro reload alone cannot exercise those additions. Use npm ci, then npx expo run:android from frontend with an Android SDK installed. If you already maintain native edits, preserve them before regenerating Android files.
+Use the review branch on a physical Android phone before release. This update adds a local Expo module under modules/docsahayak. A previous APK or Metro reload alone cannot exercise those additions. Use npm ci, then npx expo run:android from frontend with an Android SDK installed. If you already maintain native edits, preserve them before regenerating Android files.
 
 ### What to check first
 
 - Home → Exam presets. Search for SSC, RRB, IBPS, UPSC, JEE, NEET or WBPSC. Each linked notice applies only to the named exam and year. WBPSC 13/2024 covers the category certificate PDF. Older templates marked Example are starting points. Confirm the current portal accepts uploads before preparing a file. Live capture is a separate step.
 - Start with synthetic files. Check minimum and maximum sizes, actual pixel dimensions, encoded format and density. The app measures KB as 1024 bytes. DPI metadata cannot create optical detail. Check legibility, framing, background and name/date requirements manually. Files outside the selected range are blocked in the preset workflow. A cleaner or smaller signature can fall below a minimum. Use a better scan or change permitted dimensions instead of padding data.
-- My files → menu → Rename. Check collisions, reopen renamed files, share them and confirm the originals outside FormFit are unchanged. Switch languages in Settings and restart. Navigation and core form checks are translated. Advanced controls remain in English.
+- My files → menu → Rename. Check collisions, reopen renamed files, share them and confirm the originals outside DocSahayak are unchanged. Switch languages in Settings and restart. Navigation and core form checks are translated. Advanced controls remain in English.
 - In More tools, batch-compress eight images and cancel during an encode. Review how many files were saved. The batch uses a 2400 px input cap. Enter 3,2-1 on the split screen to reverse three pages.
 - Test short Latin OCR text, portrait edges, and a multi-page scan. Google Play services may download scanner components. Manual masking flattens black rectangles into a PNG. Inspect the exported copy for uncovered digits, codes and reflections. The original remains unchanged.
 - On a disposable PDF, test a password in a separate reader with correct and incorrect passwords. Check a watermark on each page. Signature placement adds an image on the last upright page. It does not certify the file. Avoid editing signed originals.
@@ -66,10 +66,10 @@ Use the review branch on a physical Android phone before release. This update ad
 
 ### Operator metrics
 
-Set FORMFIT_METRICS_TOKEN to a random secret of at least 32 characters in the server and operator environment only. Set FORMFIT_ORIGIN to your HTTPS server origin in the operator environment. Run the following from the repository root.
+Set DOCSAHAYAK_METRICS_TOKEN to a random secret of at least 32 characters in the server and operator environment only. Set DOCSAHAYAK_ORIGIN to your HTTPS server origin in the operator environment. Run the following from the repository root.
 
 ```sh
-node scripts/formfit-metrics.mjs
+node scripts/docsahayak-metrics.mjs
 ```
 
 The console report shows opt-in event counts and exports by tool. MongoDB covers the last 24 hours. The in-memory fallback keeps a bounded session sample. The analytics summary and document statistics endpoints are disabled without the token. Do not put it in Expo variables. Events are client-reported and unsuitable for billing. Use Play Console and AdMob for verified sales, retention and revenue.
@@ -80,7 +80,7 @@ EXPO_PUBLIC_PLAY_CHECKOUT must stay false for public releases until a licensed t
 
 ### Store listing draft
 
-Title — FormFit: Photo Size & PDF
+Title — DocSahayak – PDF & Photo Tools
 
 Short description — Resize photos for forms, check file sizes and organise PDF pages on your phone.
 
@@ -96,9 +96,9 @@ Use synthetic files in every screenshot. Avoid official logos and claims of gove
 ### Settings, support and Play launch
 
 - The support screen works without a server. It opens an email draft to desouvik0000@gmail.com. A configured server also offers direct feedback with MongoDB and FEEDBACK_ENABLED=true.
-- Keep EXPO_PUBLIC_PLAY_LISTED=false for private testing. After the public com.formfit.app listing is reachable, enable this flag and rebuild. Share adds the listing URL and Settings shows Rate on Google Play.
-- In Play Console, link a verified payments profile and payout bank account. Set up formfit_premium_monthly with one auto-renewing P1M base plan and formfit_premium_yearly with one auto-renewing P1Y base plan. Use one standard pricing phase per product, without trials or installments. Existing formfit_premium_lifetime purchases remain restorable. Set prices in Play Console.
-- Deploy the backend from this branch over HTTPS. Configure MONGODB_URI, PREMIUM_VERIFICATION_ENABLED=true, GOOGLE_PLAY_PACKAGE_NAME=com.formfit.app, GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL and GOOGLE_PLAY_PRIVATE_KEY on the server only. Enable the Google Play Android Developer API and grant the service account app-specific order and subscription permissions. Never commit keys or put them in Expo variables.
+- Keep EXPO_PUBLIC_PLAY_LISTED=false for private testing. After the public com.souvikde.docsahayak listing is reachable, enable this flag and rebuild. Share adds the listing URL and Settings shows Rate on Google Play.
+- In Play Console, link a verified payments profile and payout bank account. Set up docsahayak_premium_monthly with one auto-renewing P1M base plan and docsahayak_premium_yearly with one auto-renewing P1Y base plan. Use one standard pricing phase per product, without trials or installments. Existing docsahayak_premium_lifetime purchases remain restorable. Set prices in Play Console.
+- Deploy the backend from this branch over HTTPS. Configure MONGODB_URI, PREMIUM_VERIFICATION_ENABLED=true, GOOGLE_PLAY_PACKAGE_NAME=com.souvikde.docsahayak, GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL and GOOGLE_PLAY_PRIVATE_KEY on the server only. Enable the Google Play Android Developer API and grant the service account app-specific order and subscription permissions. Never commit keys or put them in Expo variables.
 - Use EXPO_PUBLIC_API_URL for the HTTPS origin. Enable EXPO_PUBLIC_PLAY_CHECKOUT=true only on an internal test build first. Install through Play internal testing with a license tester. Verify the Play test payment method before confirming.
 - Check both prices, cancellation at checkout, pending approval and decline, interruption after payment, acknowledgement failure and restore on restart. Confirm one active plan, no banners, 600 DPI and the larger online upload limit. Check cancellation through the paid period, expiry, revocation and restore after reinstall. Use real sales only after these tests pass.
 - Local Pro access is cached for up to 24 hours or until the paid period ends, whichever is sooner. The upload service caches verified access for up to 15 minutes. This version rechecks with Play on restore and does not consume real-time developer notifications. Test refund and expiry delays before rollout.

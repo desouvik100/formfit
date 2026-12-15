@@ -44,7 +44,7 @@ const ALL_SEARCHABLE_TOOLS = [
     subtitle: 'Consular crop & print sheet',
     route: '/studio/passport',
     icon: 'person-circle-outline',
-    iconColor: '#5E35E8',
+    iconColor: '#4338CA',
     bgTint: '#EFEAFF',
     keywords: 'passport visa id photo sheet print 4x6 a4 50 kb',
   },
@@ -54,7 +54,7 @@ const ALL_SEARCHABLE_TOOLS = [
     subtitle: 'Resize, crop & set DPI',
     route: '/(tabs)/photo',
     icon: 'crop-outline',
-    iconColor: '#5E35E8',
+    iconColor: '#4338CA',
     bgTint: '#EFEAFF',
     keywords: 'resize photo dpi crop mm cm inch passport 50 kb',
   },
@@ -193,12 +193,12 @@ export default function HomeScreen() {
 
   const [showRating, setShowRating] = useState(false);
   useEffect(() => {
-    if (published) AsyncStorage.getItem('formfit.rating.dismissed')
+    if (published) AsyncStorage.getItem('docsahayak.rating.dismissed')
       .then(value => setShowRating(!value)).catch(() => {});
   }, []);
   function dismissRating() {
     setShowRating(false);
-    AsyncStorage.setItem('formfit.rating.dismissed', 'yes').catch(() => {});
+    AsyncStorage.setItem('docsahayak.rating.dismissed', 'yes').catch(() => {});
   }
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -347,7 +347,7 @@ export default function HomeScreen() {
   const handleDeleteFile = (item) => {
     Alert.alert(
       'Delete document',
-      `Delete "${getReadableExportTitle(item)}" from FormFit? Downloads will stay on your phone.`,
+      `Delete "${getReadableExportTitle(item)}" from DocSahayak? Downloads will stay on your phone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -376,17 +376,13 @@ export default function HomeScreen() {
             <View
               style={[
                 styles.brandLogoMark,
-                { backgroundColor: isPremium ? '#17132B' : theme.primary },
+                { backgroundColor: isPremium ? '#171541' : theme.primary },
                 isPremium && styles.brandLogoMarkPro,
               ]}
             >
-              <Ionicons
-                name="scan-outline"
-                size={16}
-                color={isPremium ? '#FBBF24' : '#FFFFFF'}
-              />
+              <Image source={require('../../assets/icon.png')} style={{ width: 32, height: 32, borderRadius: 10 }} />
             </View>
-            <Text style={[styles.brandTitle, { color: theme.text }]}>FormFit</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={[styles.brandTitle, { color: theme.text }]}>DocSahayak</Text>
             {isPremium && (
               <TouchableOpacity
                 onPress={() => setInfoSheetType('pro')}
@@ -424,19 +420,12 @@ export default function HomeScreen() {
             >
               <Ionicons name="folder-open-outline" size={15} color={theme.primary} />
               <Text style={[styles.docsPillText, { color: theme.text }]}>Files</Text>
-              {recentFiles.length > 0 && (
-                <View style={[styles.docsCountBadge, { backgroundColor: theme.badgeBg }]}>
-                  <Text style={[styles.docsCountText, { color: theme.primary }]}>
-                    {recentFiles.length}
-                  </Text>
-                </View>
-              )}
             </TouchableOpacity>
 
             {!isPremium && (
               <TouchableOpacity
                 onPress={() => setInfoSheetType('pro')}
-                style={[styles.headerProBtn, { backgroundColor: '#17132B' }, shadows.subtle]}
+                style={[styles.headerProBtn, { backgroundColor: '#171541' }, shadows.subtle]}
                 activeOpacity={0.82}
               >
                 <Ionicons name="sparkles" size={11} color="#FBBF24" />
@@ -471,7 +460,7 @@ export default function HomeScreen() {
                 onPress={() => router.push('/(tabs)/settings')}
                 style={[
                   styles.headerAvatarBtn,
-                  { backgroundColor: isPremium ? '#17132B' : theme.surface },
+                  { backgroundColor: isPremium ? '#171541' : theme.surface },
                   isPremium && styles.headerAvatarBtnPro,
                   shadows.subtle,
                 ]}
@@ -485,7 +474,7 @@ export default function HomeScreen() {
                 />
                 {isPremium && (
                   <View style={styles.avatarCrownDot}>
-                    <Ionicons name="sparkles" size={8} color="#17132B" />
+                    <Ionicons name="sparkles" size={8} color="#171541" />
                   </View>
                 )}
               </TouchableOpacity>
@@ -789,7 +778,7 @@ export default function HomeScreen() {
               {infoSheetType === 'pro' ? (
                 <>
                   <Text style={[styles.infoModalTitle, { color: theme.text }]}>
-                    {isPremium ? 'FormFit Pro active' : 'What FormFit Pro includes'}
+                    {isPremium ? 'DocSahayak Pro active' : 'What DocSahayak Pro includes'}
                   </Text>
                   <Text style={[styles.infoModalDesc, { color: theme.textSecondary }]}>
                     Ad-free workspace and 600 DPI photo export.
@@ -812,8 +801,8 @@ export default function HomeScreen() {
                     My files ({recentFiles.length})
                   </Text>
                   <Text style={[styles.infoModalDesc, { color: theme.textSecondary }]}>
-                    FormFit keeps a copy of your exports ({storageStats.totalFormatted || '0 B'} used).{'\n'}
-                     {autoDownload ? 'New exports also go to Downloads/FormFit.' : 'New exports stay in the app.'}{'\n'}
+                    DocSahayak keeps a copy of your exports ({storageStats.totalFormatted || '0 B'} used).{'\n'}
+                     {autoDownload ? 'New exports also go to Downloads/DocSahayak.' : 'New exports stay in the app.'}{'\n'}
                     Auto-delete for app copies only · {retentionLabel}.
                   </Text>
                   <View style={styles.infoModalBtnRow}>
@@ -928,7 +917,7 @@ export default function HomeScreen() {
                 <View style={styles.sheetActionTextCol}>
                   <Text style={[styles.sheetActionLabel, { color: '#DC2626' }]}>Delete file</Text>
                   <Text style={[styles.sheetActionDesc, { color: theme.textSecondary }]}>
-                    Remove from FormFit only
+                    Remove from DocSahayak only
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -1022,11 +1011,14 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   brandTitleRow: {
+    flex: 1,
+    paddingRight: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
   },
   brandLogoMark: {
+    overflow: 'hidden',
     width: 32,
     height: 32,
     borderRadius: 11,
@@ -1038,14 +1030,15 @@ const styles = StyleSheet.create({
     borderColor: '#F59E0B',
   },
   brandTitle: {
-    fontSize: 22,
+    flexShrink: 1,
+    fontSize: 21,
     fontWeight: '800',
     letterSpacing: -0.8,
   },
   inlineProTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#17132B',
+    backgroundColor: '#171541',
     borderWidth: 1,
     borderColor: 'rgba(245, 158, 11, 0.55)',
     paddingHorizontal: 7,
@@ -1537,7 +1530,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#5E35E8',
+    backgroundColor: '#4338CA',
     paddingHorizontal: 22,
     paddingVertical: 12,
     borderRadius: 13,

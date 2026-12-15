@@ -162,7 +162,7 @@ export default function SignatureStudioScreen() {
     try {
       const saved = await saveExportedFile(
         processedSignature.uri,
-        'formfit_signature',
+        'docsahayak_signature',
         'jpg'
       );
 
@@ -591,7 +591,7 @@ export default function SignatureStudioScreen() {
                     activeOpacity={0.86}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
+                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in DocSahayak'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

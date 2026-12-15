@@ -1,4 +1,4 @@
-# FormFit Monetization Strategy
+# DocSahayak Monetization Strategy
 
 **Document Type:** Business Strategy & Implementation Guide  
 **Target:** Sustainable Revenue Generation  
@@ -8,7 +8,7 @@
 
 ## 💡 Executive Summary
 
-FormFit is a freemium, ad-supported document preparation app with premium upgrade options. The strategy balances user experience with revenue generation through strategic ad placement and value-driven premium features.
+DocSahayak is a freemium, ad-supported document preparation app with premium upgrade options. The strategy balances user experience with revenue generation through strategic ad placement and value-driven premium features.
 
 ---
 
@@ -238,7 +238,7 @@ POST /api/v1/analytics/conversion
 Request:
 {
   "event": "premium_view" | "premium_start_purchase" | "premium_complete",
-  "productId": "formfit_premium_lifetime",
+  "productId": "docsahayak_premium_lifetime",
   "fromPage": "settings" | "ad_skip" | "limit_reached"
 }
 
@@ -301,7 +301,7 @@ Total: $9,900/month or ₹8,25,000/month
 
 1. **Be Transparent**
 ```
-"We show ads to keep FormFit free for everyone.
+"We show ads to keep DocSahayak free for everyone.
 Upgrade to Premium to remove ads and support development."
 ```
 
@@ -607,7 +607,7 @@ const shouldShowAd = async () => {
 
 ## 💡 Final Recommendation
 
-**Best Strategy for FormFit:**
+**Best Strategy for DocSahayak:**
 
 1. **Launch with Freemium + Ads**
    - Ads provide immediate revenue

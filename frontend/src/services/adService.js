@@ -9,7 +9,7 @@ if (Platform.OS === 'android' && Constants.executionEnvironment !== 'storeClient
   try { sdk = require('react-native-google-mobile-ads'); } catch {}
 }
 
-const passKey = '@formfit_banner_pass_v1';
+const passKey = '@docsahayak_banner_pass_v1';
 const listeners = new Set();
 let passUntil = 0;
 let expiry;

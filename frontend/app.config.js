@@ -1,7 +1,7 @@
 // Only opt into live Android ads for explicitly configured release builds.
 module.exports = ({ config }) => {
   const appId = process.env.ADMOB_ANDROID_APP_ID;
-  const live = process.env.FORMFIT_LIVE_ADS === 'true';
+  const live = process.env.DOCSAHAYAK_LIVE_ADS === 'true';
   const publisher = appId?.split('~')[0];
   const units = [process.env.EXPO_PUBLIC_ADMOB_BANNER_ID, process.env.EXPO_PUBLIC_ADMOB_REWARDED_ID];
   if (live && (!/^ca-app-pub-\d{16}~\d{10}$/.test(appId) ||
@@ -20,11 +20,11 @@ module.exports = ({ config }) => {
   }, (mod) => {
     // Shorten generated object names for the Ninja shipped with Android CMake on Windows.
     const gradle = mod.modResults;
-    const marker = '// FormFit Windows object paths';
+    const marker = '// DocSahayak Windows object paths';
     if (gradle.contents.includes(marker)) return mod;
     const block = /^(\s*)defaultConfig\s*\{/m;
     if (gradle.language !== 'groovy' || !block.test(gradle.contents)) {
-      throw new Error('FormFit requires a Groovy Android app defaultConfig block.');
+      throw new Error('DocSahayak requires a Groovy Android app defaultConfig block.');
     }
     gradle.contents = gradle.contents.replace(block, match => match + `
         ${marker}

@@ -1,8 +1,8 @@
-# FormFit Backend Architecture
+# DocSahayak Backend Architecture
 
 ## Executive Summary
 
-FormFit backend is a lightweight, security-focused Node.js API designed to support an offline-first Android document preparation application. The backend deliberately avoids handling user documents (photos, signatures, PDFs) and focuses on configuration, feedback collection, and premium purchase verification.
+DocSahayak backend is a lightweight, security-focused Node.js API designed to support an offline-first Android document preparation application. The backend deliberately avoids handling user documents (photos, signatures, PDFs) and focuses on configuration, feedback collection, and premium purchase verification.
 
 ## Architecture Principles
 
@@ -207,7 +207,7 @@ backend/
   "success": true,
   "data": {
     "status": "operational",
-    "application": "FormFit API",
+    "application": "DocSahayak API",
     "version": "1.0.0",
     "timestamp": "2026-11-10T10:30:00.000Z",
     "database": "connected"
@@ -268,8 +268,8 @@ backend/
     },
     "imageFormats": ["jpg", "jpeg", "png", "webp"],
     "legal": {
-      "privacyPolicyUrl": "https://formfit.app/privacy",
-      "termsUrl": "https://formfit.app/terms"
+      "privacyPolicyUrl": "https://docsahayak-78d8a.web.app/privacy",
+      "termsUrl": "https://docsahayak-78d8a.web.app/terms"
     }
   }
 }
@@ -349,7 +349,7 @@ backend/
 {
   "purchaseToken": "string (required)",
   "productId": "string (required)",
-  "packageName": "com.formfit.app"
+  "packageName": "com.souvikde.docsahayak"
 }
 ```
 
@@ -660,16 +660,16 @@ PORT=3000
 API_VERSION=v1
 
 # Database
-MONGODB_URI=mongodb+srv://user:pass@cluster.mongodb.net/formfit?retryWrites=true&w=majority
+MONGODB_URI=mongodb+srv://user:pass@cluster.mongodb.net/docsahayak?retryWrites=true&w=majority
 
 # Security
-CORS_ORIGINS=https://app.formfit.com,https://www.formfit.com
+CORS_ORIGINS=https://docsahayak-78d8a.web.app
 API_RATE_LIMIT_WINDOW_MS=60000
 API_RATE_LIMIT_MAX=100
 
 # Google Play (for premium verification)
-GOOGLE_PLAY_PACKAGE_NAME=com.formfit.app
-GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL=formfit@api-project.iam.gserviceaccount.com
+GOOGLE_PLAY_PACKAGE_NAME=com.souvikde.docsahayak
+GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL=docsahayak@api-project.iam.gserviceaccount.com
 GOOGLE_PLAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n..."
 
 # Feature Flags

@@ -1,5 +1,5 @@
 /**
- * FormFit Photo Studio Engine
+ * DocSahayak Photo Studio Engine
  * Crop (aspect-preserving + portrait anchor + zoom), rotate, precision resize (cm, mm, in, px),
  * solid backdrop compositing, and DPI processing.
  */
@@ -229,7 +229,7 @@ export const processImage = async ({
       });
 
       if (padded?.base64) {
-        const paddedUri = await writeBase64TempFile(padded.base64, 'ff_fit', normalizedFormat);
+        const paddedUri = await writeBase64TempFile(padded.base64, 'ds_fit', normalizedFormat);
         await embedImageDpiOnFile(paddedUri, normalizedFormat, dpi);
         if (createdTempUri && createdTempUri !== sourceUri) {
           deleteLocalFile(createdTempUri).catch(() => {});

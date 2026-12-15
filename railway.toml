@@ -25,6 +25,6 @@
 # railway variables set CLEANUP_INTERVAL_MINUTES=15
 # railway variables set CORS_ORIGINS=https://your-domain.com
 # railway variables set MONGODB_URI=your-mongodb-connection-string
-# railway variables set GOOGLE_PLAY_PACKAGE_NAME=com.formfit.app
+# railway variables set GOOGLE_PLAY_PACKAGE_NAME=com.souvikde.docsahayak
 # railway variables set GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL=service@project.iam.gserviceaccount.com
 # railway variables set GOOGLE_PLAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----..."

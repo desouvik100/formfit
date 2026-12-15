@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "FormFit",
-    "slug": "formfit",
-    "scheme": "formfit",
+    "name": "DocSahayak",
+    "slug": "docsahayak",
+    "scheme": "docsahayak",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -11,11 +11,11 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0F172A"
+      "backgroundColor": "#4338CA"
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.formfit.app",
+      "bundleIdentifier": "com.souvikde.docsahayak",
       "infoPlist": {
         "CFBundleDocumentTypes": [
           {
@@ -41,10 +41,10 @@
       }
     },
     "android": {
-      "package": "com.formfit.app",
+      "package": "com.souvikde.docsahayak",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#0F172A",
+        "backgroundColor": "#4338CA",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -101,8 +101,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow FormFit to capture passport and document photos.",
-          "photosPermission": "Allow FormFit to select photos for resizing, signature cleanup, and PDF creation.",
+          "cameraPermission": "Allow DocSahayak to capture passport and document photos.",
+          "photosPermission": "Allow DocSahayak to select photos for resizing, signature cleanup, and PDF creation.",
           "microphonePermission": false,
           "colors": {
             "cropToolbarColor": "#6D28D9",

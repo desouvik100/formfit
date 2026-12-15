@@ -1,5 +1,5 @@
 /**
- * FormFit Backend Service
+ * DocSahayak Backend Service
  * Connectivity checking & initialization per FRONTEND_INTEGRATION.md
  */
 
@@ -37,7 +37,7 @@ export const checkBackendConnection = async () => {
 
   console.log('⚠️ Backend offline, running in autonomous offline mode');
   await AsyncStorage.setItem('backend_status', 'offline');
-  return { online: false, error: 'Could not connect to FormFit server' };
+  return { online: false, error: 'Could not connect to DocSahayak server' };
 };
 
 /**

@@ -1,5 +1,5 @@
 /**
- * FormFit Google Play Billing Service
+ * DocSahayak Google Play Billing Service
  * Wraps react-native-iap / expo-iap safely so Expo Go never crashes,
  * while EAS Android development & Play Store production builds run real Play Billing v6+.
  */
@@ -8,9 +8,9 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
 export const PRODUCT_IDS = {
-  LIFETIME: 'formfit_premium_lifetime',
-  YEARLY: 'formfit_premium_yearly',
-  MONTHLY: 'formfit_premium_monthly',
+  LIFETIME: 'docsahayak_premium_lifetime',
+  YEARLY: 'docsahayak_premium_yearly',
+  MONTHLY: 'docsahayak_premium_monthly',
 };
 
 export const INAPP_SKUS = [PRODUCT_IDS.LIFETIME];

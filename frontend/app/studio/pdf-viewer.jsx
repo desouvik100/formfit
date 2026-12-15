@@ -32,10 +32,10 @@ import { radius } from '../../src/theme';
 const MAX_LOCAL_PDF_BYTES = 25 * 1024 * 1024; // 25 MB on-device safety limit
 
 const getPdfViewerCacheFile = (isDark) =>
-  `${FileSystem.cacheDirectory}ff_pdf_viewer_v3_${isDark ? 'dark' : 'light'}.html`;
+  `${FileSystem.cacheDirectory}ds_pdf_viewer_v3_${isDark ? 'dark' : 'light'}.html`;
 
 const getDocxViewerCacheFile = (isDark) =>
-  `${FileSystem.cacheDirectory}ff_docx_viewer_v1_${isDark ? 'dark' : 'light'}.html`;
+  `${FileSystem.cacheDirectory}ds_docx_viewer_v1_${isDark ? 'dark' : 'light'}.html`;
 
 const detectDocumentKind = (bytes, nameHint = '') => {
   const lowerName = (nameHint || '').toLowerCase();
@@ -455,7 +455,7 @@ export default function DocumentViewerScreen() {
           throw {
             title: 'Unsupported file format',
             message:
-              'FormFit Document Viewer supports PDF (.pdf) and Microsoft Word (.docx) files on your device.',
+              'DocSahayak Document Viewer supports PDF (.pdf) and Microsoft Word (.docx) files on your device.',
             icon: 'document-lock-outline',
           };
         }

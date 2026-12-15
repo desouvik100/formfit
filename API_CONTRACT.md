@@ -1,4 +1,4 @@
-# FormFit Backend API Contract
+# DocSahayak Backend API Contract
 
 **Version:** 1.0.0  
 **Base URL:** `/api/v1`  
@@ -115,7 +115,7 @@ Check API availability and database status.
 No parameters required.
 
 ```bash
-curl -X GET https://api.formfit.com/api/v1/health
+curl -X GET https://api.example.com/api/v1/health
 ```
 
 #### Response
@@ -128,7 +128,7 @@ curl -X GET https://api.formfit.com/api/v1/health
   "message": "API is healthy",
   "data": {
     "status": "operational",
-    "application": "FormFit API",
+    "application": "DocSahayak API",
     "version": "1.0.0",
     "timestamp": "2026-11-10T10:30:00.000Z",
     "database": "connected",
@@ -164,7 +164,7 @@ curl -X GET https://api.formfit.com/api/v1/health
 // JavaScript/React Native
 const checkHealth = async () => {
   try {
-    const response = await fetch('https://api.formfit.com/api/v1/health');
+    const response = await fetch('https://api.example.com/api/v1/health');
     const data = await response.json();
     
     if (data.success && data.data.database === 'connected') {
@@ -192,7 +192,7 @@ Get application configuration, feature flags, and limits.
 No parameters required.
 
 ```bash
-curl -X GET https://api.formfit.com/api/v1/config
+curl -X GET https://api.example.com/api/v1/config
 ```
 
 #### Response
@@ -238,8 +238,8 @@ curl -X GET https://api.formfit.com/api/v1/config
     "imageFormats": ["jpg", "jpeg", "png", "webp"],
     "feedbackCategories": ["bug", "feature", "general", "support"],
     "legal": {
-      "privacyPolicyUrl": "https://formfit.app/privacy",
-      "termsUrl": "https://formfit.app/terms"
+      "privacyPolicyUrl": "https://docsahayak-78d8a.web.app/privacy",
+      "termsUrl": "https://docsahayak-78d8a.web.app/terms"
     }
   }
 }
@@ -270,7 +270,7 @@ curl -X GET https://api.formfit.com/api/v1/config
 
 ```javascript
 // Check if app needs update
-const config = await fetch('https://api.formfit.com/api/v1/config')
+const config = await fetch('https://api.example.com/api/v1/config')
   .then(res => res.json());
 
 if (config.data.version.updateRequired) {
@@ -386,7 +386,7 @@ Content-Type: application/json
 ```javascript
 const submitFeedback = async (category, message) => {
   try {
-    const response = await fetch('https://api.formfit.com/api/v1/feedback', {
+    const response = await fetch('https://api.example.com/api/v1/feedback', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -439,8 +439,8 @@ Content-Type: application/json
 ```json
 {
   "purchaseToken": "abcdefghijklmnopqrstuvwxyz123456",
-  "productId": "formfit_premium_lifetime",
-  "packageName": "com.formfit.app"
+  "productId": "docsahayak_premium_lifetime",
+  "packageName": "com.souvikde.docsahayak"
 }
 ```
 
@@ -462,7 +462,7 @@ Content-Type: application/json
   "message": "Purchase verified successfully",
   "data": {
     "verified": true,
-    "productId": "formfit_premium_lifetime",
+    "productId": "docsahayak_premium_lifetime",
     "purchaseDate": "2026-11-10T10:30:00.000Z",
     "isActive": true,
     "expiresAt": null
@@ -498,7 +498,7 @@ Content-Type: application/json
   "message": "Purchase already verified (cached)",
   "data": {
     "verified": true,
-    "productId": "formfit_premium_lifetime",
+    "productId": "docsahayak_premium_lifetime",
     "purchaseDate": "2026-11-10T10:30:00.000Z",
     "isActive": true,
     "expiresAt": null
@@ -545,7 +545,7 @@ Content-Type: application/json
 ```javascript
 const verifyPurchase = async (purchaseToken, productId) => {
   try {
-    const response = await fetch('https://api.formfit.com/api/v1/premium/verify', {
+    const response = await fetch('https://api.example.com/api/v1/premium/verify', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -553,7 +553,7 @@ const verifyPurchase = async (purchaseToken, productId) => {
       body: JSON.stringify({
         purchaseToken,
         productId,
-        packageName: 'com.formfit.app'
+        packageName: 'com.souvikde.docsahayak'
       })
     });
 
@@ -634,10 +634,10 @@ curl http://localhost:3000/api/v1/health
 
 ```bash
 # Base URL (replace with your domain)
-https://api.formfit.com/api/v1
+https://api.example.com/api/v1
 
 # Example health check
-curl https://api.formfit.com/api/v1/health
+curl https://api.example.com/api/v1/health
 ```
 
 ### Testing Tools
@@ -678,4 +678,4 @@ curl https://api.formfit.com/api/v1/health
 **Document Version:** 1.0.0  
 **Last Updated:** 2026-11-10  
 **Status:** Phase 3 Complete - Health endpoint operational  
-**Maintained By:** FormFit Backend Team
+**Maintained By:** DocSahayak Backend Team

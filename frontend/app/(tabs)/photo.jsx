@@ -1452,7 +1452,7 @@ export default function PhotoStudioScreen() {
                   style={[styles.exportMainBtn, { backgroundColor: ctaBg }]}
                 >
                   <Ionicons name="download-outline" size={17} color={ctaText} />
-                  <Text style={[styles.exportMainBtnText, { color: ctaText }]}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
+                  <Text style={[styles.exportMainBtnText, { color: ctaText }]}>{autoDownload ? 'Download' : 'Save in DocSahayak'}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity

@@ -3,7 +3,7 @@
 
 services:
   - type: web
-    name: formfit-backend
+    name: docsahayak-backend
     env: docker
     dockerfilePath: ./Dockerfile
     region: oregon  # Change to your preferred region
@@ -35,7 +35,7 @@ services:
 
       # Application Configuration
       - key: APP_NAME
-        value: FormFit API
+        value: DocSahayak API
       - key: MIN_APP_VERSION
         value: 1.0.0
       - key: LATEST_APP_VERSION
@@ -81,7 +81,7 @@ services:
       
       # Google Play Billing (Set these manually - NEVER commit to git)
       - key: GOOGLE_PLAY_PACKAGE_NAME
-        sync: false  # Set manually: com.formfit.app
+        sync: false  # Set manually: com.souvikde.docsahayak
       - key: GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL
         sync: false  # Set manually
       - key: GOOGLE_PLAY_PRIVATE_KEY

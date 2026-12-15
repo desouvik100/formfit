@@ -1,8 +1,24 @@
-# FormFit release checklist
+# DocSahayak release checklist
 
 ## Review and merge
 
-Use the GitHub comparison from review/formfit-android-launch into main. Check that the working tree is clean before pulling. Avoid discarding local edits. Check the changed app on Android, then merge the pull request. A connected Render service may deploy automatically when main changes.
+Use the GitHub comparison from review/docsahayak-brand into main. Check that the working tree is clean before pulling. Avoid discarding local edits. Check the changed app on Android, then merge the pull request. A connected Render service may deploy automatically when main changes.
+
+## First DocSahayak build
+
+Use `com.souvikde.docsahayak` for the new Android registration in Firebase project `docsahayak-78d8a`, Play Console, backend package validation and AdMob. Confirm the identifier before uploading a bundle. Changing it creates a separate installation. Private files and purchases from a different package do not move automatically. Keep your previous build until you have exported the files you need.
+
+If you have an older generated Android project, stop Metro and close Android Studio. From the repository root, back up the generated folder and rebuild. Review any manual native edits in the backup before release.
+
+```powershell
+Set-Location frontend
+if (Test-Path .\android) {
+  Move-Item .\android ("..\..\doclink-android-backup-" + (Get-Date -Format yyyyMMddHHmmss)) -ErrorAction Stop
+}
+npm.cmd ci
+if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+npx.cmd expo run:android
+```
 
 ## Public website
 
@@ -15,10 +31,10 @@ $env:ADMOB_PUBLISHER_ID = 'pub-REPLACE_WITH_YOUR_16_DIGITS'
 node scripts/build-site.mjs
 if ($LASTEXITCODE -ne 0) { throw 'Website build failed' }
 npx.cmd firebase-tools login
-npx.cmd firebase-tools deploy --only hosting --project YOUR_FIREBASE_PROJECT_ID
+npx.cmd firebase-tools deploy --only hosting --project docsahayak-78d8a
 ```
 
-Set FORMFIT_PLAY_LISTED=true before rebuilding the website only once the public listing works. Use the actual HTTPS website address in the Play listing and verify the /privacy, /terms, /refund, /support and /app-ads.txt URLs in a signed-out browser. Verify app-ads.txt in AdMob.
+Set DOCSAHAYAK_PLAY_LISTED=true before rebuilding the website only once the public listing works. Use the actual HTTPS website address in the Play listing and verify the /privacy, /terms, /refund, /support and /app-ads.txt URLs in a signed-out browser. Verify app-ads.txt in AdMob.
 
 ## Backend and Android
 
