@@ -24,10 +24,9 @@ npx.cmd expo run:android
 
 The website folder contains only public files. The mobile app reads the same policy content offline from frontend/src/config/policies.json. Review disclosures, contact details and retention before publishing. Regenerate the pages after policy edits.
 
-From the project root in PowerShell, use your actual Firebase project ID and public AdMob publisher ID. Omit the publisher line before AdMob is configured. A build without a publisher ID removes the local app-ads.txt file. Keep the same ID for every subsequent hosting deployment.
+The website build derives app-ads.txt from the production Android AdMob ID in frontend/eas.json. Run these commands from the repository root once the public pages are ready.
 
 ```powershell
-$env:ADMOB_PUBLISHER_ID = 'pub-REPLACE_WITH_YOUR_16_DIGITS'
 node scripts/build-site.mjs
 if ($LASTEXITCODE -ne 0) { throw 'Website build failed' }
 npx.cmd firebase-tools login
@@ -35,6 +34,10 @@ npx.cmd firebase-tools deploy --only hosting --project docsahayak-78d8a
 ```
 
 Set DOCSAHAYAK_PLAY_LISTED=true before rebuilding the website only once the public listing works. Use the actual HTTPS website address in the Play listing and verify the /privacy, /terms, /refund, /support and /app-ads.txt URLs in a signed-out browser. Verify app-ads.txt in AdMob.
+
+## AdMob profiles
+
+The EAS production profile builds the Android app bundle with DocSahayak’s live banner and rewarded units. Development uses sample ads. Preview release builds have ads disabled. Keep live IDs out of local .env files. Use development builds for ad testing. After publishing the site, verify the app-ads.txt line against AdMob, add the website to the Google Play listing, link the published app in AdMob and complete app review. Check account and consent requirements before rollout.
 
 ## Backend and Android
 

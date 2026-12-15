@@ -9,6 +9,7 @@ const { PDFDocument } = require('pdf-lib');
 async function service(name, mocks) {
   const source = fs.readFileSync(__dirname + '/../src/services/' + name + '.js', 'utf8');
   const context = vm.createContext({
+    __DEV__: mocks.dev ?? false,
     require: (id) => mocks[id],
     process: { env: mocks.env || {} },
     console,
@@ -653,4 +654,35 @@ test('Firebase prebuild accepts only the DocSahayak Android client', () => {
     else process.env.GOOGLE_SERVICES_JSON = original;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('AdMob release units match the native app and published seller, with test IDs in debug', async t => {
+  const profiles = require('../eas.json').build;
+  const configure = require('../app.config.js');
+  for (const key of Object.keys(profiles.production.env)) {
+    const previous = process.env[key];
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  for (const name of ['production', 'development', 'preview']) {
+    Object.assign(process.env, profiles[name].env);
+    const config = configure({ config: structuredClone(require('../app.json').expo) });
+    const native = config.plugins.find(item => item[0] === 'react-native-google-mobile-ads')[1];
+    const live = name === 'production';
+    assert.equal(config.extra.admob.live, live);
+    assert.equal(native.androidAppId, live ? profiles.production.env.ADMOB_ANDROID_APP_ID : 'ca-app-pub-3940256099942544~3347511713');
+    for (const dev of [true, false]) {
+      const ads = await service('../config/adConfig', { dev, 'expo-constants': { default: { expoConfig: config } } });
+      for (const type of ['banner', 'rewarded']) {
+        const id = ads.getAdUnitId(type);
+        if (dev) assert.ok(id.startsWith('ca-app-pub-3940256099942544/'));
+        else assert.equal(id, live ? profiles.production.env['EXPO_PUBLIC_ADMOB_' + type.toUpperCase() + '_ID'] : null);
+      }
+    }
+  }
+  const pub = profiles.production.env.ADMOB_ANDROID_APP_ID.split('~')[0].slice('ca-app-'.length);
+  assert.equal(fs.readFileSync(__dirname + '/../../website/app-ads.txt', 'utf8').trim(),
+    'google.com, ' + pub + ', DIRECT, f08c47fec0942fa0');
 });

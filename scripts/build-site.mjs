@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 const root = new URL('../', import.meta.url);
 const pages = JSON.parse(readFileSync(new URL('frontend/src/config/policies.json', root)));
 const output = name => new URL('website/' + name, root);
@@ -19,8 +19,11 @@ for (const [key, title] of Object.entries(names)) {
     pages[key].map(([h,p]) => '<h2>' + h + '</h2><p>' + p + '</p>').join('') +
     (link ? '<a href="' + link[0] + '">' + link[1] + ' ↗</a>' : '') + '</article>');
 }
-const pub = process.env.ADMOB_PUBLISHER_ID;
-if (pub) {
-  if (!/^pub-\d{16}$/.test(pub) || pub === 'pub-3940256099942544') throw Error('Use the AdMob publisher ID');
-  writeFileSync(output('app-ads.txt'), 'google.com, ' + pub + ', DIRECT, f08c47fec0942fa0\n');
-} else rmSync(output('app-ads.txt'), { force: true });
+// Use the same public publisher identity as the production Android app.
+const { ADMOB_ANDROID_APP_ID: appId } = JSON.parse(readFileSync(new URL('frontend/eas.json', root))).build.production.env;
+const pub = /^ca-app-(pub-\d{16})~\d{10}$/.exec(appId)?.[1];
+if (!pub || pub === 'pub-3940256099942544' ||
+    (process.env.ADMOB_PUBLISHER_ID && process.env.ADMOB_PUBLISHER_ID !== pub)) {
+  throw Error('Check the production AdMob publisher ID before deploying the website.');
+}
+writeFileSync(output('app-ads.txt'), 'google.com, ' + pub + ', DIRECT, f08c47fec0942fa0\n');
