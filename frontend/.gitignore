@@ -41,3 +41,6 @@ yarn-error.*
 /android
 
 .env
+
+# Local Firebase Android configuration
+/google-services*.json

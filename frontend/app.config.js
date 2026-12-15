@@ -1,5 +1,19 @@
 // Only opt into live Android ads for explicitly configured release builds.
 module.exports = ({ config }) => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const file = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
+  const absolute = path.resolve(__dirname, file);
+  if (process.env.GOOGLE_SERVICES_JSON || fs.existsSync(absolute)) {
+    const services = JSON.parse(fs.readFileSync(absolute, 'utf8'));
+    const client = services.client?.find(entry =>
+      entry.client_info?.android_client_info?.package_name === config.android.package);
+    if (services.project_info?.project_id !== 'docsahayak-78d8a' ||
+        !client?.client_info?.mobilesdk_app_id || !client.api_key?.some(key => key.current_key)) {
+      throw new Error('Download google-services.json for ' + config.android.package + ' from docsahayak-78d8a.');
+    }
+    config = { ...config, android: { ...config.android, googleServicesFile: file } };
+  }
   const appId = process.env.ADMOB_ANDROID_APP_ID;
   const live = process.env.DOCSAHAYAK_LIVE_ADS === 'true';
   const publisher = appId?.split('~')[0];

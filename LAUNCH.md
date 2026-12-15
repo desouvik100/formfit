@@ -44,3 +44,11 @@ Set DOCSAHAYAK_PLAY_LISTED=true before rebuilding the website only once the publ
 - Set EXPO_PUBLIC_API_URL to the backend origin. Keep live ads, Play listing links and checkout off until the corresponding accounts and tests are ready. Use license testers for payment testing. The Android client checks purchases at startup, on resume after a minute and every 15 minutes while active with a cached plan or pending verification. Offline benefits expire within 24 hours. Refund updates are not instantaneous.
 - Test a cold service, interrupted payments, confirmed revocation, denied storage, clearing more than 50 app copies and retrieving independent Downloads copies. Verify the offline policy pages and English, Bengali and Hindi home navigation. Other tool screens still use English.
 - Run the release tests from frontend with node --experimental-vm-modules --test checks/release.cjs. Run npx.cmd expo run:android for local device testing.
+
+## Optional Firebase Analytics on Android
+
+Download the Android configuration for `com.souvikde.docsahayak` in Firebase project `docsahayak-78d8a`. Save it as `frontend/google-services.json` beside app.json. Git ignores this file. For EAS builds, use a file environment variable named `GOOGLE_SERVICES_JSON` containing the downloaded Firebase client configuration in the selected build environment. Do not use a service account key.
+
+From frontend, run `npx.cmd expo prebuild --platform android --no-install` and then `npx.cmd expo run:android`. Expo manages the Google Services plugin. Do not add it a second time. For a previously generated Android folder from a different package or when removing Firebase, move the old folder aside first as described above. A fresh build without the configuration omits Analytics.
+
+On a test device, enable DebugView with `adb shell setprop debug.firebase.analytics.app com.souvikde.docsahayak`. Open Settings → Files and privacy → Share app analytics. It starts off. Turn it on, reopen the app and check Firebase Analytics DebugView for session activity. Turn it off and check that new activity stops. End debug mode with `adb shell setprop debug.firebase.analytics.app .none.`. Analytics is separate from ad consent and backend diagnostics. Review Play Data safety disclosures and publish the updated privacy page before release.
