@@ -20,6 +20,19 @@
         "DOCSAHAYAK_LIVE_ADS": "false"
       }
     },
+    "play-test": {
+      "distribution": "store",
+      "environment": "preview",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "DOCSAHAYAK_LIVE_ADS": "false",
+        "EXPO_PUBLIC_PLAY_CHECKOUT": "false",
+        "EXPO_PUBLIC_PLAY_LISTED": "false"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "android": {

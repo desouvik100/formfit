@@ -659,14 +659,14 @@ test('Firebase prebuild accepts only the DocSahayak Android client', () => {
 test('AdMob release units match the native app and published seller, with test IDs in debug', async t => {
   const profiles = require('../eas.json').build;
   const configure = require('../app.config.js');
-  for (const key of Object.keys(profiles.production.env)) {
+  for (const key of Object.keys({ ...profiles.production.env, ...profiles['play-test'].env })) {
     const previous = process.env[key];
     t.after(() => {
       if (previous === undefined) delete process.env[key];
       else process.env[key] = previous;
     });
   }
-  for (const name of ['production', 'development', 'preview']) {
+  for (const name of ['production', 'development', 'preview', 'play-test']) {
     Object.assign(process.env, profiles[name].env);
     const config = configure({ config: structuredClone(require('../app.json').expo) });
     const native = config.plugins.find(item => item[0] === 'react-native-google-mobile-ads')[1];
@@ -685,4 +685,14 @@ test('AdMob release units match the native app and published seller, with test I
   const pub = profiles.production.env.ADMOB_ANDROID_APP_ID.split('~')[0].slice('ca-app-'.length);
   assert.equal(fs.readFileSync(__dirname + '/../../website/app-ads.txt', 'utf8').trim(),
     'google.com, ' + pub + ', DIRECT, f08c47fec0942fa0');
+});
+
+test('Play testing produces a store bundle with live ads, checkout and public links disabled', () => {
+  const profile = require('../eas.json').build['play-test'];
+  assert.equal(profile.distribution, 'store');
+  assert.equal(profile.android.buildType, 'app-bundle');
+  assert.equal(profile.environment, 'preview');
+  for (const key of ['DOCSAHAYAK_LIVE_ADS', 'EXPO_PUBLIC_PLAY_CHECKOUT', 'EXPO_PUBLIC_PLAY_LISTED']) {
+    assert.equal(profile.env[key], 'false');
+  }
 });
