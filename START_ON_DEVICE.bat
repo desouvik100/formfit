@@ -2,7 +2,7 @@
 cls
 echo ╔════════════════════════════════════════════════════════════╗
 echo ║                                                            ║
-echo ║         📱 FormFit - Run on Android Device                 ║
+echo ║         📱 DocSahayak - Run on Android Device                 ║
 echo ║                                                            ║
 echo ╚════════════════════════════════════════════════════════════╝
 echo.
@@ -15,7 +15,7 @@ for /f "tokens=5" %%a in ('netstat -ano ^| findstr :3008') do (
 )
 
 REM Start backend in new window
-start "FormFit Backend - Port 3008" cmd /k "cd /d %~dp0 && node src\server.js"
+start "DocSahayak Backend - Port 3008" cmd /k "cd /d %~dp0 && node src\server.js"
 
 timeout /t 3 /nobreak >nul
 
@@ -23,7 +23,7 @@ echo [Step 2/3] Starting Expo Dev Server...
 echo.
 
 REM Start Expo in new window
-start "FormFit Expo" cmd /k "cd /d %~dp0frontend && npx expo start"
+start "DocSahayak Expo" cmd /k "cd /d %~dp0frontend && npx expo start"
 
 timeout /t 5 /nobreak >nul
 

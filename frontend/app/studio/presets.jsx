@@ -528,7 +528,7 @@ export default function PresetsScreen() {
                 style={[styles.flowPrimaryBtn, { backgroundColor: theme.primary }]}
               >
                 <Ionicons name="download-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.flowPrimaryBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
+                <Text style={styles.flowPrimaryBtnText}>{autoDownload ? 'Download' : 'Save in DocSahayak'}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity

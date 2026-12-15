@@ -94,7 +94,7 @@ export default function PdfMergeScreen() {
     if (!mergedResult) return;
 
     try {
-      const saved = await saveExportedFile(mergedResult.uri, 'formfit_merged', 'pdf');
+      const saved = await saveExportedFile(mergedResult.uri, 'docsahayak_merged', 'pdf');
 
       const entry = await addRecentFile({
         shareOnly: doShare,
@@ -253,7 +253,7 @@ export default function PdfMergeScreen() {
 
                 <View style={styles.resultButtons}>
                   <Button
-                    title={autoDownload ? 'Download' : 'Save in FormFit'}
+                    title={autoDownload ? 'Download' : 'Save in DocSahayak'}
                     variant="secondary"
                     icon={<Ionicons name="download-outline" size={18} color={theme.text} />}
                     onPress={() => handleSaveAndShare(false)}

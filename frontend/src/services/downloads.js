@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Alert, Linking, Platform } from 'react-native';
 
-const native = requireOptionalNativeModule('FormFitTools');
+const native = requireOptionalNativeModule('DocSahayakTools');
 export const supportsDownloads = Platform.OS === 'android' && Platform.Version >= 29;
 const pending = new Map();
 
@@ -23,22 +23,22 @@ export async function publishCopy(item, enabled = true) {
 }
 
 export function locationLabel(item) {
-  if (item?.downloadStatus === 'saved') return 'Saved to Downloads/FormFit';
-  if (item?.downloadStatus === 'failed') return 'Download failed · Saved in FormFit';
-  return 'Saved in FormFit';
+  if (item?.downloadStatus === 'saved') return 'Saved to Downloads/DocSahayak';
+  if (item?.downloadStatus === 'failed') return 'Download failed · Saved in DocSahayak';
+  return 'Saved in DocSahayak';
 }
 
 export function batchLabel(items) {
   const saved = items.filter(i => i?.downloadStatus === 'saved').length;
   if (saved === items.length && saved) return locationLabel(items[0]);
   if (items.some(i => i?.downloadStatus === 'failed') || saved)
-    return saved + ' of ' + items.length + ' in Downloads/FormFit · All in FormFit';
-  return 'Saved in FormFit';
+    return saved + ' of ' + items.length + ' in Downloads/DocSahayak · All in DocSahayak';
+  return 'Saved in DocSahayak';
 }
 
 export async function openDownloads() {
   try { await Linking.sendIntent('android.intent.action.VIEW_DOWNLOADS'); }
-  catch { Alert.alert('Open My Files', 'Go to Downloads and open the FormFit folder.'); }
+  catch { Alert.alert('Open My Files', 'Go to Downloads and open the DocSahayak folder.'); }
 }
 
 export function showSaved(item, router) {
@@ -46,6 +46,6 @@ export function showSaved(item, router) {
   if (router) buttons.push({ text: 'My files', onPress: () => router.push('/(tabs)/files') });
   if (item.downloadUri) buttons.push({ text: 'Open Downloads', onPress: openDownloads });
   const hint = item.downloadStatus === 'failed'
-    ? '\nCheck free space and retry from the file menu in FormFit.' : '';
+    ? '\nCheck free space and retry from the file menu in DocSahayak.' : '';
   Alert.alert(locationLabel(item), item.fileName + ' · ' + item.sizeFormatted + hint, buttons);
 }

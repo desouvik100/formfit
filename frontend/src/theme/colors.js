@@ -1,5 +1,5 @@
 /**
- * FormFit Design System - Colors
+ * DocSahayak Design System - Colors
  * High-contrast neutral surfaces + crisp electric violet brand identity
  */
 
@@ -7,12 +7,12 @@ export const palette = {
   purple50: '#F4F1FF',
   purple100: '#EBE5FF',
   purple200: '#D8CEFF',
-  purple400: '#9B82FA',
-  purple500: '#7C5CFC',
-  purple600: '#5E35E8',
-  purple700: '#4E26D1',
+  purple400: '#A5B4FC',
+  purple500: '#6366F1',
+  purple600: '#4338CA',
+  purple700: '#3730A3',
   purple800: '#3D1CA6',
-  purple900: '#17132B',
+  purple900: '#171541',
 
   crimson500: '#E11D48',
   crimson100: '#FFE4E8',
@@ -45,10 +45,10 @@ export const darkTheme = {
   textMuted: '#6B7280',
   border: 'rgba(255, 255, 255, 0.08)',
   borderStrong: 'rgba(255, 255, 255, 0.15)',
-  primary: '#7C5CFC',
-  primaryDark: '#5E35E8',
-  primaryLight: '#9B82FA',
-  primaryGradient: ['#5E35E8', '#7C5CFC'],
+  primary: '#6366F1',
+  primaryDark: '#4338CA',
+  primaryLight: '#A5B4FC',
+  primaryGradient: ['#4338CA', '#6366F1'],
   secondary: '#06B6D4',
   accent: '#EC4899',
   success: '#10B981',
@@ -59,7 +59,7 @@ export const darkTheme = {
   dangerBg: 'rgba(239, 68, 68, 0.14)',
   tabBar: '#12131C',
   tabBarBorder: 'rgba(255, 255, 255, 0.06)',
-  tabBarActive: '#9B82FA',
+  tabBarActive: '#A5B4FC',
   tabBarInactive: '#6B7280',
   inputBg: '#12141E',
   inputBorder: 'rgba(255, 255, 255, 0.09)',
@@ -70,7 +70,7 @@ export const darkTheme = {
 
 export const lightTheme = {
   isDark: false,
-  background: '#F4F5F9',
+  background: '#F8FAFC',
   surface: '#FFFFFF',
   surfaceSubtle: '#ECEEF4',
   surfaceElevated: '#FFFFFF',
@@ -82,10 +82,10 @@ export const lightTheme = {
   textMuted: '#9CA3AF',
   border: '#E6E8F0',
   borderStrong: '#D1D5DB',
-  primary: '#5E35E8',
-  primaryDark: '#4E26D1',
-  primaryLight: '#7C5CFC',
-  primaryGradient: ['#4E26D1', '#7C5CFC'],
+  primary: '#4338CA',
+  primaryDark: '#3730A3',
+  primaryLight: '#6366F1',
+  primaryGradient: ['#3730A3', '#6366F1'],
   secondary: '#0891B2',
   accent: '#E11D48',
   success: '#059669',
@@ -96,11 +96,11 @@ export const lightTheme = {
   dangerBg: 'rgba(220, 38, 38, 0.1)',
   tabBar: '#FFFFFF',
   tabBarBorder: '#ECEEF4',
-  tabBarActive: '#5E35E8',
+  tabBarActive: '#4338CA',
   tabBarInactive: '#9CA3AF',
-  inputBg: '#F4F5F9',
+  inputBg: '#F8FAFC',
   inputBorder: '#E5E7EB',
   badgeBg: '#EFEAFF',
-  badgeText: '#5E35E8',
+  badgeText: '#4338CA',
   overlay: 'rgba(17, 24, 39, 0.6)',
 };

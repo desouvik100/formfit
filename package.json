@@ -1,7 +1,7 @@
 {
-  "name": "formfit-backend",
+  "name": "docsahayak-backend",
   "version": "1.0.0",
-  "description": "Backend API for FormFit - Document preparation utility for Android",
+  "description": "Backend API for DocSahayak - Document preparation utility for Android",
   "type": "module",
   "main": "src/server.js",
   "scripts": {
@@ -14,13 +14,13 @@
     "test:coverage": "NODE_ENV=test node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage"
   },
   "keywords": [
-    "formfit",
+    "docsahayak",
     "document-preparation",
     "express",
     "mongodb",
     "rest-api"
   ],
-  "author": "FormFit Team",
+  "author": "DocSahayak Team",
   "license": "UNLICENSED",
   "private": true,
   "engines": {

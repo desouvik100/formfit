@@ -3,7 +3,7 @@ import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { darkTheme, lightTheme } from '../theme/colors';
 
-const THEME_STORAGE_KEY = '@formfit_theme_mode';
+const THEME_STORAGE_KEY = '@docsahayak_theme_mode';
 
 const ThemeContext = createContext({
   theme: darkTheme,

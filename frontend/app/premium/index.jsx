@@ -45,7 +45,7 @@ export default function PremiumScreen() {
     <ScrollView contentContainerStyle={s.content}>
       <View style={s.hero}>
         <Ionicons name="sparkles" size={25} color="#BDF5DC" />
-        <Text style={s.title}>{isLoading ? 'Checking plan…' : isPremium ? 'FormFit Pro · ' + planLabel : 'You’re on Free'}</Text>
+        <Text style={s.title}>{isLoading ? 'Checking plan…' : isPremium ? 'DocSahayak Pro · ' + planLabel : 'You’re on Free'}</Text>
         <Text style={s.subtitle}>{isPremium ? expiresAt ? 'Access through ' + new Date(expiresAt).toLocaleDateString()
           : 'Lifetime access' : 'Keep the tools you use every day. Choose Pro for ad-free editing and 600 DPI photos.'}</Text>
       </View>
@@ -92,7 +92,7 @@ export default function PremiumScreen() {
 
 const s = StyleSheet.create({
   content: { padding: 18, gap: 14, paddingBottom: 48 },
-  hero: { backgroundColor: '#292052', padding: 22, gap: 10, borderRadius: 22 },
+  hero: { backgroundColor: '#1E1B4B', padding: 22, gap: 10, borderRadius: 22 },
   title: { color: 'white', fontWeight: '800', fontSize: 24 },
   subtitle: { color: '#E5DEFF', lineHeight: 21, fontSize: 15 },
   card: { paddingHorizontal: 14, borderRadius: 20 },
@@ -102,7 +102,7 @@ const s = StyleSheet.create({
   bold: { fontWeight: '700' },
   note: { fontSize: 13, lineHeight: 20 },
   heading: { fontSize: 18, fontWeight: '700' },
-  button: { backgroundColor: '#5836CC', borderRadius: 15, alignItems: 'center', padding: 16 },
+  button: { backgroundColor: '#4338CA', borderRadius: 15, alignItems: 'center', padding: 16 },
   label: { fontWeight: '700', fontSize: 16, color: 'white' },
   link: { fontWeight: '600', fontSize: 15, textAlign: 'center', paddingVertical: 12 },
 });

@@ -49,7 +49,7 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
   // Application
-  APP_NAME: z.string().default('FormFit API'),
+  APP_NAME: z.string().default('DocSahayak API'),
   MIN_APP_VERSION: z.string().default('1.0.0'),
   LATEST_APP_VERSION: z.string().default('1.0.0'),
   PRIVACY_POLICY_URL: z.string().url().optional().or(z.literal('')),
@@ -107,7 +107,7 @@ export const config = {
 
   googlePlay: {
     get packageName() {
-      return process.env.GOOGLE_PLAY_PACKAGE_NAME || env.GOOGLE_PLAY_PACKAGE_NAME || 'com.formfit.app';
+      return process.env.GOOGLE_PLAY_PACKAGE_NAME || env.GOOGLE_PLAY_PACKAGE_NAME || 'com.souvikde.docsahayak';
     },
     get serviceAccountEmail() {
       return process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL ?? env.GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL;

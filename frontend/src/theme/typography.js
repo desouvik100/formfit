@@ -1,5 +1,5 @@
 /**
- * FormFit Design System - Typography
+ * DocSahayak Design System - Typography
  * Editorial hierarchy with precise tracking & line heights
  */
 

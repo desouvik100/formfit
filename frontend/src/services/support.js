@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 export const supportEmail = 'desouvik0000@gmail.com';
 export const version = Constants.expoConfig?.version || '1.0.0';
 export const published = process.env.EXPO_PUBLIC_PLAY_LISTED === 'true';
-const packageId = Constants.expoConfig?.android?.package || 'com.formfit.app';
+const packageId = Constants.expoConfig?.android?.package || 'com.souvikde.docsahayak';
 const storeUrl = 'https://play.google.com/store/apps/details?id=' + packageId;
 export const subscriptionsUrl = 'https://play.google.com/store/account/subscriptions';
 
@@ -14,9 +14,9 @@ export async function openLink(url) {
 }
 
 export async function shareApp() {
-  const intro = 'Try FormFit to resize photos, clean signatures and prepare PDFs on your phone.';
+  const intro = 'Try DocSahayak to resize photos, clean signatures and prepare PDFs on your phone.';
   try {
-    await Share.share({ title: 'FormFit', message: published ? intro + '\n' + storeUrl : intro });
+    await Share.share({ title: 'DocSahayak', message: published ? intro + '\n' + storeUrl : intro });
   } catch { Alert.alert('Could not open sharing', 'Try again or use another app.'); }
 }
 
@@ -26,7 +26,7 @@ export async function rateApp() {
 }
 
 export async function emailFeedback(topic, message) {
-  const subject = 'FormFit ' + version + ' · ' + topic;
+  const subject = 'DocSahayak ' + version + ' · ' + topic;
   const body = message.trim();
   try {
     await Linking.openURL('mailto:' + supportEmail + '?subject=' + encodeURIComponent(subject) +

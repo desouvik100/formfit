@@ -1,5 +1,5 @@
 @echo off
-echo Stopping FormFit servers...
+echo Stopping DocSahayak servers...
 
 REM Kill backend processes
 for /f "tokens=5" %%a in ('netstat -ano ^| findstr :3008') do (
@@ -8,8 +8,8 @@ for /f "tokens=5" %%a in ('netstat -ano ^| findstr :3008') do (
 )
 
 REM Kill Expo processes
-taskkill /F /IM node.exe /FI "WINDOWTITLE eq FormFit*" >nul 2>&1
+taskkill /F /IM node.exe /FI "WINDOWTITLE eq DocSahayak*" >nul 2>&1
 
 echo.
-echo All FormFit processes stopped.
+echo All DocSahayak processes stopped.
 pause

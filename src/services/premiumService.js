@@ -30,9 +30,9 @@ export const hashPurchaseToken = (purchaseToken) => {
  * Infer whether a product ID is a subscription or one-time product
  */
 const products = new Map([
-  ['formfit_premium_monthly', 'subs'],
-  ['formfit_premium_yearly', 'subs'],
-  ['formfit_premium_lifetime', 'inapp'],
+  ['docsahayak_premium_monthly', 'subs'],
+  ['docsahayak_premium_yearly', 'subs'],
+  ['docsahayak_premium_lifetime', 'inapp'],
 ]);
 
 /**
@@ -182,7 +182,7 @@ export const verifyPurchase = async (verificationData) => {
   const productType = products.get(productId);
   if (!productType || (explicitType && productType !== explicitType) ||
       !packageName || packageName !== config.googlePlay.packageName) {
-    throw new InvalidPurchaseError('Unknown FormFit product or package');
+    throw new InvalidPurchaseError('Unknown DocSahayak product or package');
   }
 
   if (!config.features.premiumVerificationEnabled) {

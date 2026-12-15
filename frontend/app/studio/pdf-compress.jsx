@@ -36,7 +36,7 @@ const LEVELS = [
   { id: 'small', label: 'Smallest file', scale: 1.0, quality: 0.52, desc: 'Maximum size reduction on device' },
 ];
 
-const getCacheFile = () => `${FileSystem.cacheDirectory}ff_pdf_compress_renderer_v1.html`;
+const getCacheFile = () => `${FileSystem.cacheDirectory}ds_pdf_compress_renderer_v1.html`;
 
 const buildCompressHtml = () => `<!DOCTYPE html>
 <html>
@@ -199,9 +199,9 @@ export default function PdfCompressScreen() {
 
   const finishCompressedPdf = async (outBytes) => {
     try {
-      const fileName = `formfit_compressed_${Date.now()}.pdf`;
-      const destUri = `${FileSystem.documentDirectory}formfit_exports/${fileName}`;
-      await FileSystem.makeDirectoryAsync(`${FileSystem.documentDirectory}formfit_exports/`, {
+      const fileName = `docsahayak_compressed_${Date.now()}.pdf`;
+      const destUri = `${FileSystem.documentDirectory}docsahayak_exports/${fileName}`;
+      await FileSystem.makeDirectoryAsync(`${FileSystem.documentDirectory}docsahayak_exports/`, {
         intermediates: true,
       }).catch(() => {});
 

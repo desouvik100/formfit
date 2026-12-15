@@ -32,7 +32,7 @@ import { pickPdfFiles, writePdfToFile } from '../../src/services/pdfEngine';
 import { compressImageToTarget } from '../../src/services/imageCompressor';
 import { markPdf } from '../../src/services/pdfMarks';
 
-const native = requireOptionalNativeModule('FormFitTools');
+const native = requireOptionalNativeModule('DocSahayakTools');
 const tools = [
   ['batch', 'images-outline', 'Batch compress', 'Save up to 8 photos as JPG, one at a time.'],
   ['watermark', 'water-outline', 'Watermark PDF', 'Add a light diagonal label to every page.'],
@@ -188,7 +188,7 @@ export default function Toolbox() {
   }
   async function save(uri, format) {
     if (stop.current) return;
-    const saved = await saveExportedFile(uri, 'formfit_' + key, format);
+    const saved = await saveExportedFile(uri, 'docsahayak_' + key, format);
     if (!saved.sizeBytes) throw new Error('No output. Check storage.');
     const item = await addRecentFile({ ...saved, format, tool: key, displayName: tool[2] });
     setResult(item);

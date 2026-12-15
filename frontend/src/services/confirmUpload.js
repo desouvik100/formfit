@@ -8,7 +8,7 @@ export function confirmUpload(name) {
   }
   return new Promise(resolve => {
     Alert.alert('Upload for conversion?',
-      'FormFit will send ' + (name || 'this document') + ' to ' + BACKEND_URL +
+      'DocSahayak will send ' + (name || 'this document') + ' to ' + BACKEND_URL +
       ' for processing. Only continue if you have permission to share its contents.',
       [
         { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },

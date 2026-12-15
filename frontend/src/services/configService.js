@@ -1,5 +1,5 @@
 /**
- * FormFit Configuration Service
+ * DocSahayak Configuration Service
  * Remote config fetching with 1-hour caching per FRONTEND_INTEGRATION.md
  */
 

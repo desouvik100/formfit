@@ -39,7 +39,7 @@ const QUALITY_OPTIONS = [
 ];
 
 const getRendererCacheFile = () =>
-  `${FileSystem.cacheDirectory}ff_pdf_image_renderer_v1.html`;
+  `${FileSystem.cacheDirectory}ds_pdf_image_renderer_v1.html`;
 
 const buildRendererHtml = () => `<!DOCTYPE html>
 <html>
@@ -273,7 +273,7 @@ export default function PdfToImagesScreen() {
         const zipBytes = createZipArchive(zipEntries);
         const zipB64 = uint8ToBase64(zipBytes);
         const tempZip = await writeBase64TempFile(zipB64, 'pdf_pages', 'zip');
-        const saved = await saveExportedFile(tempZip, `formfit_${baseStem}_pages`, 'zip');
+        const saved = await saveExportedFile(tempZip, `docsahayak_${baseStem}_pages`, 'zip');
         await FileSystem.deleteAsync(tempZip, { idempotent: true }).catch(() => {});
 
         const displayName = `${renderedPages.length} ${ext.toUpperCase()} pages ZIP`;
@@ -302,7 +302,7 @@ export default function PdfToImagesScreen() {
           const p = renderedPages[i];
           setProgressText(`Saving page ${i + 1} of ${renderedPages.length}...`);
           const tempImg = await writeBase64TempFile(p.base64, 'pdf_page', ext);
-          const saved = await saveExportedFile(tempImg, `formfit_${baseStem}_p${p.page}`, ext);
+          const saved = await saveExportedFile(tempImg, `docsahayak_${baseStem}_p${p.page}`, ext);
           await FileSystem.deleteAsync(tempImg, { idempotent: true }).catch(() => {});
 
           const entry = await addRecentFile({

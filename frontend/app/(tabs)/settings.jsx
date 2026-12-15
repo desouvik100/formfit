@@ -55,7 +55,7 @@ function Options({ choices, current, select }) {
   return <View style={s.options}>{choices.map(({id, label}) =>
     <TouchableOpacity key={id} onPress={() => select(id)} accessibilityRole="button"
       accessibilityState={{ selected: current === id }}
-      style={[s.option, { backgroundColor: current === id ? '#5836CC' : theme.surfaceSubtle }]}>
+      style={[s.option, { backgroundColor: current === id ? '#4338CA' : theme.surfaceSubtle }]}>
       <Text style={[s.choice, { color: current === id ? '#fff' : theme.text }]}>{label}</Text>
     </TouchableOpacity>)}</View>;
 }
@@ -82,8 +82,8 @@ export default function SettingsScreen() {
   }, [refresh]));
   const fold = key => ({ expanded: section === key, action: () => setSection(section === key ? '' : key) });
   const error = () => Alert.alert('Could not save your preference', 'Please try again.');
-  const clear = () => Alert.alert('Clear FormFit copies?',
-    'This removes all exports stored inside FormFit. Copies in Downloads stay on your phone.',
+  const clear = () => Alert.alert('Clear DocSahayak copies?',
+    'This removes all exports stored inside DocSahayak. Copies in Downloads stay on your phone.',
     [{ text: 'Cancel', style: 'cancel' }, { text: 'Clear copies', style: 'destructive', onPress: clearAllRecentFiles }]);
   async function reward() {
     if (watching) return;
@@ -103,7 +103,7 @@ export default function SettingsScreen() {
           <Ionicons name={isPremium ? 'sparkles' : 'layers-outline'} size={24} color="#BEF5DD" />
           <Text style={s.badge}>{isLoading ? 'Checking' : isPremium ? 'Pro active' : 'Current plan'}</Text>
         </View>
-        <Text style={s.planTitle}>{isLoading ? 'FormFit' : isPremium ? 'FormFit Pro' : 'FormFit Free'}</Text>
+        <Text style={s.planTitle}>{isLoading ? 'DocSahayak' : isPremium ? 'DocSahayak Pro' : 'DocSahayak Free'}</Text>
         <Text style={s.planNote}>{isPremium ? planLabel + ' · Ad-free editing' : 'Photo, signature and PDF tools included'}</Text>
         <View style={s.link}><Text style={s.linkText}>{isPremium ? 'Manage membership' : 'Compare Free and Pro'}</Text>
           <Ionicons name="arrow-forward" size={17} color="#BEF5DD" /></View>
@@ -124,7 +124,7 @@ export default function SettingsScreen() {
       </Group>
       <Group label="Files and privacy">
         {supportsDownloads && <Row icon="download-outline" title="Auto-download"
-          note={autoDownload ? 'Downloads / FormFit' : 'Keep new exports in FormFit'} value={autoDownload}
+          note={autoDownload ? 'Downloads / DocSahayak' : 'Keep new exports in DocSahayak'} value={autoDownload}
           change={next => changeDownloads(next).catch(error)} />}
         <Row icon="folder-outline" title="My files" note={storageStats.totalFiles + ' saved · ' + storageStats.totalFormatted}
           action={() => router.push('/(tabs)/files')} />
@@ -151,7 +151,7 @@ export default function SettingsScreen() {
       </Group>
       <Group label="Help and support">
         <Row icon="help-circle-outline" title="Help and feedback" action={() => router.push('/feedback')} />
-        <Row icon="share-social-outline" title="Share FormFit" action={shareApp} />
+        <Row icon="share-social-outline" title="Share DocSahayak" action={shareApp} />
         {published && <Row icon="star-outline" title="Rate on Google Play" action={rateApp} />}
         <Row icon="document-text-outline" title="Privacy and terms" {...fold('privacy')}>
           {['privacy', 'terms'].map(page => <Row key={page} icon="reader-outline"
@@ -159,7 +159,7 @@ export default function SettingsScreen() {
             action={() => router.push({ pathname: '/policies', params: { page } })} />)}
         </Row>
       </Group>
-      <Text style={[s.footer, { color: theme.textSecondary }]}>FormFit   ·   v{version}</Text>
+      <Text style={[s.footer, { color: theme.textSecondary }]}>DocSahayak   ·   v{version}</Text>
     </ScrollView>
   </SafeAreaView>;
 }
@@ -167,7 +167,7 @@ export default function SettingsScreen() {
 const s = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 110 },
   pageTitle: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8, marginBottom: 18 },
-  plan: { backgroundColor: '#292052', padding: 21, borderRadius: 24 },
+  plan: { backgroundColor: '#1E1B4B', padding: 21, borderRadius: 24 },
   planTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   badge: { color: '#C9F8E4', backgroundColor: '#403864', fontWeight: '700', fontSize: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
   planTitle: { color: 'white', fontSize: 25, fontWeight: '800', marginTop: 13 },

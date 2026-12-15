@@ -1,7 +1,7 @@
 import { verifyWithRetry } from './purchaseRecovery';
 import { usableEntitlement } from '../utils/entitlements';
 /**
- * FormFit Backend API Client
+ * DocSahayak Backend API Client
  * Configured per FRONTEND_INTEGRATION.md & API_CONTRACT.md
  */
 
@@ -61,7 +61,7 @@ export const checkHealth = async () => {
   return {
     isOnline: false,
     status: 'offline',
-    error: res.error || 'Cannot reach FormFit server',
+    error: res.error || 'Cannot reach DocSahayak server',
   };
 };
 
@@ -136,7 +136,7 @@ export const submitFeedback = async ({ category, message }) => {
 
 const getEntitlementHeaders = async () => {
   try {
-    const raw = await AsyncStorage.getItem('@formfit_premium_status');
+    const raw = await AsyncStorage.getItem('@docsahayak_premium_status');
     if (raw) {
       const parsed = JSON.parse(raw);
       if (usableEntitlement(parsed)) {
@@ -156,14 +156,14 @@ const getEntitlementHeaders = async () => {
  */
 export const verifyPremiumPurchase = async ({
   purchaseToken,
-  productId = 'formfit_premium_lifetime',
+  productId = 'docsahayak_premium_lifetime',
   productType = 'inapp',
 }) => {
   if (!BACKEND_URL) throw new Error('Verification service unavailable.');
   const payload = {
     purchaseToken,
     productId,
-    packageName: 'com.formfit.app',
+    packageName: 'com.souvikde.docsahayak',
     productType,
   };
 
@@ -332,7 +332,7 @@ export const convertPdfToDocxApi = async ({
     const downloadUrl = `${BACKEND_URL}${result.downloadUrl}`;
 
     // Save to local storage
-    const exportDir = `${FileSystem.documentDirectory}formfit_exports/`;
+    const exportDir = `${FileSystem.documentDirectory}docsahayak_exports/`;
     await ensureDirectoryExists(exportDir);
     const safeOutName = (result.outputFileName || `converted_${Date.now()}.docx`).replace(/[^\w.-]+/g, '_');
     const localUri = `${exportDir}${safeOutName}`;
@@ -428,7 +428,7 @@ export const convertDocxToPdfApi = async ({
     const downloadUrl = `${BACKEND_URL}${result.downloadUrl}`;
     
     // Save to local storage
-    const exportDir = `${FileSystem.documentDirectory}formfit_exports/`;
+    const exportDir = `${FileSystem.documentDirectory}docsahayak_exports/`;
     await ensureDirectoryExists(exportDir);
     const safeOutName = (result.outputFileName || `converted_${Date.now()}.pdf`).replace(/[^\w.-]+/g, '_');
     const localUri = `${exportDir}${safeOutName}`;

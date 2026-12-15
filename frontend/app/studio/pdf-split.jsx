@@ -138,7 +138,7 @@ export default function PdfSplitScreen() {
     if (!splitResult) return;
 
     try {
-      const saved = await saveExportedFile(splitResult.uri, 'formfit_split', 'pdf');
+      const saved = await saveExportedFile(splitResult.uri, 'docsahayak_split', 'pdf');
 
       const entry = await addRecentFile({
         shareOnly: doShare,
@@ -306,7 +306,7 @@ export default function PdfSplitScreen() {
 
                 <View style={styles.resultActions}>
                   <Button
-                    title={autoDownload ? 'Download' : 'Save in FormFit'}
+                    title={autoDownload ? 'Download' : 'Save in DocSahayak'}
                     variant="secondary"
                     icon={<Ionicons name="download-outline" size={18} color={theme.text} />}
                     onPress={() => handleSaveAndShare(false)}

@@ -1,17 +1,17 @@
-# FormFit Backend API
+# DocSahayak Backend API
 
-A lightweight, security-focused Node.js backend API for the FormFit Android application - a document preparation utility for students, job applicants, and form completion.
+A lightweight, security-focused Node.js backend API for the DocSahayak Android application - a document preparation utility for students, job applicants, and form completion.
 
 ## 🎯 Overview
 
-FormFit is an **offline-first** document preparation application. This backend deliberately avoids handling user documents (photos, signatures, PDFs) and focuses on:
+DocSahayak is an **offline-first** document preparation application. The API supports optional Word conversions after user confirmation and provides these services.
 
 - Application health monitoring
 - Remote configuration management
 - User feedback collection
 - Premium purchase verification via Google Play Billing
 
-All document processing happens locally on the Android device, keeping the backend small, secure, and inexpensive to operate.
+Photo and local PDF tools run on the device. See [the launch guide](LAUNCH.md) for deployment and billing setup.
 
 ## 📋 Table of Contents
 
@@ -58,7 +58,7 @@ All document processing happens locally on the Android device, keeping the backe
 1. **Clone the repository**
    ```bash
    git clone <repository-url>
-   cd formfit-backend
+   cd docsahayak-backend
    ```
 
 2. **Install dependencies**
@@ -93,7 +93,7 @@ PORT=3000                      # Server port
 #### Database Configuration
 
 ```bash
-MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/formfit
+MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/docsahayak
 ```
 
 Leave empty to run without database (health endpoint will still work).
@@ -109,7 +109,7 @@ API_RATE_LIMIT_WINDOW_MS=60000
 #### Google Play Billing (Optional for MVP)
 
 ```bash
-GOOGLE_PLAY_PACKAGE_NAME=com.formfit.app
+GOOGLE_PLAY_PACKAGE_NAME=com.souvikde.docsahayak
 GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL=your-service@project.iam.gserviceaccount.com
 GOOGLE_PLAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
 ```
@@ -169,7 +169,7 @@ Check API health and database status.
   "message": "API is healthy",
   "data": {
     "status": "operational",
-    "application": "FormFit API",
+    "application": "DocSahayak API",
     "version": "1.0.0",
     "timestamp": "2026-11-10T10:30:00.000Z",
     "database": "not_configured",
@@ -257,7 +257,7 @@ npm run test:watch
 NODE_ENV=production
 PORT=3000
 MONGODB_URI=<your-mongodb-atlas-uri>
-CORS_ORIGINS=https://api.formfit.com
+CORS_ORIGINS=https://docsahayak-78d8a.web.app
 LOG_LEVEL=info
 ```
 
@@ -272,7 +272,7 @@ To enable premium purchase verification, you need to set up a service account in
 3. Click **Create new service account**
 4. Follow the link to Google Cloud Console
 5. Create a new service account with these details:
-   - Name: `formfit-billing-verifier`
+   - Name: `docsahayak-billing-verifier`
    - Role: **Service Account User**
 6. Create and download the JSON key file
 
@@ -298,7 +298,7 @@ Extract from the downloaded JSON file:
 Add to `.env`:
 
 ```bash
-GOOGLE_PLAY_PACKAGE_NAME=com.formfit.app
+GOOGLE_PLAY_PACKAGE_NAME=com.souvikde.docsahayak
 GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL=your-service@project.iam.gserviceaccount.com
 GOOGLE_PLAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
 ```
@@ -487,7 +487,7 @@ This backend is designed to work with a React Native/Expo Android frontend.
 
 ```javascript
 // Fetch app configuration
-const response = await fetch('https://api.formfit.com/api/v1/config');
+const response = await fetch('https://api.example.com/api/v1/config');
 const config = await response.json();
 
 if (config.success) {
@@ -573,7 +573,7 @@ For issues, questions, or contributions, please contact the development team.
 
 ---
 
-**Built with ❤️ for FormFit**
+**Built with ❤️ for DocSahayak**
 
 *Current Version: 1.0.0*  
 *Last Updated: 2026-11-10*  

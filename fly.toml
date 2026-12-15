@@ -1,7 +1,7 @@
 # Fly.io deployment configuration
 # https://fly.io/docs/reference/configuration/
 
-app = "formfit-backend"
+app = "docsahayak-backend"
 primary_region = "iad"  # Change to your preferred region (iad=US East, lhr=London, syd=Sydney)
 
 [build]
@@ -21,11 +21,11 @@ primary_region = "iad"  # Change to your preferred region (iad=US East, lhr=Lond
   CLEANUP_INTERVAL_MINUTES = "15"
   
   # Application Configuration
-  APP_NAME = "FormFit API"
+  APP_NAME = "DocSahayak API"
   MIN_APP_VERSION = "1.0.0"
   LATEST_APP_VERSION = "1.0.0"
-  PRIVACY_POLICY_URL = "https://formfit.app/privacy"
-  TERMS_URL = "https://formfit.app/terms"
+  PRIVACY_POLICY_URL = "https://docsahayak-78d8a.web.app/privacy"
+  TERMS_URL = "https://docsahayak-78d8a.web.app/terms"
   
   # Feature Flags
   FEEDBACK_ENABLED = "true"
@@ -75,6 +75,6 @@ primary_region = "iad"  # Change to your preferred region (iad=US East, lhr=Lond
 # Set secrets using Fly CLI:
 # fly secrets set MONGODB_URI="mongodb+srv://..."
 # fly secrets set CORS_ORIGINS="https://your-domain.com"
-# fly secrets set GOOGLE_PLAY_PACKAGE_NAME="com.formfit.app"
+# fly secrets set GOOGLE_PLAY_PACKAGE_NAME="com.souvikde.docsahayak"
 # fly secrets set GOOGLE_PLAY_SERVICE_ACCOUNT_EMAIL="service@project.iam.gserviceaccount.com"
 # fly secrets set GOOGLE_PLAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----..."

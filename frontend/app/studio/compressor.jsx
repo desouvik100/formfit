@@ -574,7 +574,7 @@ export default function ImageCompressorScreen() {
                     activeOpacity={0.85}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
+                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in DocSahayak'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

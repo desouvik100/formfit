@@ -44,7 +44,7 @@ describe('GET /api/v1/health', () => {
     const { data } = response.body;
     
     expect(data.status).toBe('operational');
-    expect(data.application).toBe('FormFit API');
+    expect(data.application).toBe('DocSahayak API');
     expect(data.version).toBeDefined();
     expect(data.timestamp).toBeDefined();
     expect(data.database).toBeDefined();
@@ -120,7 +120,7 @@ describe('GET / (root endpoint)', () => {
       .expect(200);
 
     expect(response.body.success).toBe(true);
-    expect(response.body.message).toContain('FormFit API');
+    expect(response.body.message).toContain('DocSahayak API');
   });
 
   test('should include version and documentation link', async () => {

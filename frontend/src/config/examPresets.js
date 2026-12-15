@@ -1,4 +1,4 @@
-// Notice-specific examples. A pixel target derived from physical sizes is a FormFit choice.
+// Notice-specific examples. A pixel target derived from physical sizes is a DocSahayak choice.
 const ibps =
   'https://www.ibps.in/wp-content/uploads/Detailed-Notification_CRP-PO-XV_10.7.25.pdf#page=39';
 const signature = {
@@ -38,7 +38,7 @@ export const examPresets = [
       name.toLowerCase() +
       '_2025.pdf',
     description:
-      'Approx. 6 × 2 cm. FormFit uses 300 DPI. Follow the portal for live photo capture.',
+      'Approx. 6 × 2 cm. DocSahayak uses 300 DPI. Follow the portal for live photo capture.',
   })),
   {
     ...signature,
@@ -76,7 +76,7 @@ export const examPresets = [
     source:
       'https://www.rrbcdg.gov.in/uploads/2025/06-NTPCG/062025NTPCG-ApplicationFAQs.pdf#page=16',
     description:
-      'Minimum 140 × 60 px and 100 DPI. FormFit uses a larger canvas. Centre the signature within the portal’s 35 × 20 mm box.',
+      'Minimum 140 × 60 px and 100 DPI. DocSahayak uses a larger canvas. Centre the signature within the portal’s 35 × 20 mm box.',
   },
   ...[
     ['JEE Main', jee],
@@ -88,7 +88,7 @@ export const examPresets = [
       title: exam + ' 2026 · Signature',
       maxSizeKB: 100,
       source,
-      description: 'JPG, 10–100 KB. Dimensions and DPI are FormFit defaults. Keep all ink visible.',
+      description: 'JPG, 10–100 KB. Dimensions and DPI are DocSahayak defaults. Keep all ink visible.',
     },
     {
       ...signature,
@@ -100,7 +100,7 @@ export const examPresets = [
       maxSizeKB: 200,
       source,
       description:
-        'Check the white background, visible ears and 80% face coverage. Dimensions and DPI are FormFit defaults. Live capture is separate.',
+        'Check the white background, visible ears and 80% face coverage. Dimensions and DPI are DocSahayak defaults. Live capture is separate.',
     },
   ]),
   {
@@ -110,7 +110,7 @@ export const examPresets = [
     minSizeKB: 20,
     maxSizeKB: 300,
     description:
-      'JPG, 20–300 KB. Dimensions and DPI are FormFit defaults. Check the notice for any additional requirements.',
+      'JPG, 20–300 KB. Dimensions and DPI are DocSahayak defaults. Check the notice for any additional requirements.',
     source:
       'https://upsc.gov.in/uploads/2026/05/Combined-Geo-Scientist-Preliminary-Examination-2026-Notice-E.pdf#page=34',
   },

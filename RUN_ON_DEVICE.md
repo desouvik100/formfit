@@ -1,4 +1,4 @@
-# 📱 Run FormFit on Android Device
+# 📱 Run DocSahayak on Android Device
 
 ## Method 1: Expo Go (Easiest - 2 minutes)
 
@@ -13,7 +13,7 @@
    cd d:\doclink
    node src\server.js
    ```
-   Wait for: `🚀 FormFit API Server Started - Port: 3008`
+   Wait for: `🚀 DocSahayak API Server Started - Port: 3008`
 
 2. **Start Expo Dev Server**
    ```bash
@@ -159,7 +159,7 @@ netsh advfirewall firewall add rule name="Expo" dir=in action=allow protocol=TCP
 **Solution:**
 ```bash
 # Uninstall old app first
-adb uninstall com.formfit.app
+adb uninstall com.souvikde.docsahayak
 
 # Then install new one
 npx expo run:android

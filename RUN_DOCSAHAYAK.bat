@@ -2,7 +2,7 @@
 cls
 echo ╔════════════════════════════════════════════════════════════╗
 echo ║                                                            ║
-echo ║              🚀 FormFit Application Launcher               ║
+echo ║              🚀 DocSahayak Application Launcher               ║
 echo ║                                                            ║
 echo ╚════════════════════════════════════════════════════════════╝
 echo.
@@ -17,7 +17,7 @@ echo      ✓ Port 3008 is clear
 
 echo.
 echo [2/4] Starting Backend Server (Port 3008)...
-start "FormFit Backend" /MIN cmd /k "cd /d %~dp0 && node src\server.js"
+start "DocSahayak Backend" /MIN cmd /k "cd /d %~dp0 && node src\server.js"
 timeout /t 5 /nobreak >nul
 
 echo      ✓ Backend starting...
@@ -33,12 +33,12 @@ if %ERRORLEVEL% EQU 0 (
 
 echo.
 echo [4/4] Starting Frontend (Expo)...
-start "FormFit Frontend" cmd /k "cd /d %~dp0frontend && npx expo start"
+start "DocSahayak Frontend" cmd /k "cd /d %~dp0frontend && npx expo start"
 
 echo.
 echo ╔════════════════════════════════════════════════════════════╗
 echo ║                                                            ║
-echo ║  ✅ FormFit is starting!                                   ║
+echo ║  ✅ DocSahayak is starting!                                   ║
 echo ║                                                            ║
 echo ║  Backend:  http://localhost:3008                          ║
 echo ║  Frontend: Scan QR code in the new window                 ║

@@ -2,7 +2,7 @@ import { examPresets } from '../config/examPresets';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const PRESETS_STORAGE_KEY = '@formfit_presets';
+const PRESETS_STORAGE_KEY = '@docsahayak_presets';
 
 export const DEFAULT_PRESETS = [
   ...examPresets,

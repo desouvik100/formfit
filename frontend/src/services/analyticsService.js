@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-export const usageEnabled = async () => (await AsyncStorage.getItem('formfit.diagnostics')) === 'yes';
-export const setUsageEnabled = enabled => AsyncStorage.setItem('formfit.diagnostics', enabled?'yes':'no');
+export const usageEnabled = async () => (await AsyncStorage.getItem('docsahayak.diagnostics')) === 'yes';
+export const setUsageEnabled = enabled => AsyncStorage.setItem('docsahayak.diagnostics', enabled?'yes':'no');
 /**
- * FormFit Frontend Analytics & Crash Telemetry Client
+ * DocSahayak Frontend Analytics & Crash Telemetry Client
  * Fire-and-forget reporting to /api/v1/analytics/event; never blocks offline tools.
  */
 

@@ -172,9 +172,9 @@ test('only an earned reward starts the pass, and premium suppresses requests', a
 test('production configuration rejects missing and sample publisher IDs', () => {
   const configure = require('../app.config.js');
   const config = require('../app.json').expo;
-  process.env.FORMFIT_LIVE_ADS = 'false';
+  process.env.DOCSAHAYAK_LIVE_ADS = 'false';
   assert.equal(configure({ config }).extra.admob.live, false);
-  process.env.FORMFIT_LIVE_ADS = 'true';
+  process.env.DOCSAHAYAK_LIVE_ADS = 'true';
   delete process.env.ADMOB_ANDROID_APP_ID;
   assert.throws(() => configure({ config }), /Live ads/);
   process.env.ADMOB_ANDROID_APP_ID = 'ca-app-pub-3940256099942544~3347511713';
@@ -372,17 +372,17 @@ test('cancelling during a native encode removes only the temporary output', asyn
 
 test('operator endpoints are disabled by default and reject missing credentials', async () => {
   const {metricsAccess} = await import('../../src/middleware/metricsAccess.js');
-  const original = process.env.FORMFIT_METRICS_TOKEN;
+  const original = process.env.DOCSAHAYAK_METRICS_TOKEN;
   try {
-    delete process.env.FORMFIT_METRICS_TOKEN;
+    delete process.env.DOCSAHAYAK_METRICS_TOKEN;
     const check = header => metricsAccess({get:()=>header}, {set(){}, sendStatus:v=>v}, ()=>200);
     assert.equal(check(''),404);
-    process.env.FORMFIT_METRICS_TOKEN='x'.repeat(48);
+    process.env.DOCSAHAYAK_METRICS_TOKEN='x'.repeat(48);
     assert.equal(check(''),401);
-    assert.equal(check('Bearer '+process.env.FORMFIT_METRICS_TOKEN),200);
+    assert.equal(check('Bearer '+process.env.DOCSAHAYAK_METRICS_TOKEN),200);
   } finally {
-    if (original===undefined) delete process.env.FORMFIT_METRICS_TOKEN;
-    else process.env.FORMFIT_METRICS_TOKEN=original;
+    if (original===undefined) delete process.env.DOCSAHAYAK_METRICS_TOKEN;
+    else process.env.DOCSAHAYAK_METRICS_TOKEN=original;
   }
 });
 
@@ -390,7 +390,7 @@ const downloadService = (publishDownload, Version = 33) => service('downloads', 
   'react-native': { Platform: { OS: 'android', Version }, Alert: {}, Linking: {} },
   expo: { requireOptionalNativeModule: () => ({ publishDownload }) },
 });
-const exportItem = { fileName: 'test:photo.jpg', uri: 'file:///formfit_exports/img.jpg' };
+const exportItem = { fileName: 'test:photo.jpg', uri: 'file:///docsahayak_exports/img.jpg' };
 
 test('share, private mode and legacy Android never write public copies', async () => {
   let calls = 0;
@@ -412,7 +412,7 @@ test('download sanitizes names and coalesces overlapping requests', async () => 
   const results = await Promise.all([api.publishCopy(exportItem), api.publishCopy(exportItem)]);
   assert.deepEqual(writes, [[exportItem.uri, 'test_photo.jpg']]);
   assert.equal(results[1].downloadUri, 'content://downloads/5');
-  assert.match(api.batchLabel(results), /Downloads\/FormFit/);
+  assert.match(api.batchLabel(results), /Downloads\/DocSahayak/);
 });
 
 test('failed downloads keep the app copy, report partial batches and allow retry', async () => {
@@ -452,7 +452,7 @@ test('email uses the public inbox, encodes the draft and falls back to sharing',
 
 test('only matching recurring base prices can launch checkout and pending orders never unlock', async () => {
   let callback, state = 'pending';
-  const productId = 'formfit_premium_monthly';
+  const productId = 'docsahayak_premium_monthly';
   const phase = { billingPeriod: 'P1M', recurrenceMode: 1, formattedPrice: '₹55' };
   const offer = { pricingPhasesAndroid: { pricingPhaseList: [phase] }, offerTokenAndroid: 'test' };
   const catalog = [{ id: productId, subscriptionOffers: [offer] }];
@@ -482,8 +482,8 @@ test('only matching recurring base prices can launch checkout and pending orders
 });
 
 test('server validates the exact subscription, retries acknowledgement and rechecks revoked access', async () => {
-  const productId = 'formfit_premium_yearly';
-  const packageName = 'com.formfit.app';
+  const productId = 'docsahayak_premium_yearly';
+  const packageName = 'com.souvikde.docsahayak';
   const order = { purchaseToken: 'fake-token-123', productId, packageName, productType: 'subs' };
   const line = { productId, expiryTime: new Date(Date.now() + 3600000).toISOString() };
   const sub = { subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE', lineItems: [line] };
@@ -512,7 +512,7 @@ test('server validates the exact subscription, retries acknowledgement and reche
     googleapis: { google: { auth: { JWT: class {} }, androidpublisher: () => ({ purchases }) } },
   });
   await assert.rejects(server.verifyPurchase({ ...order, productId: 'something_else' }));
-  await assert.rejects(server.verifyPurchase({ ...order, productId: 'formfit_premium_monthly' }));
+  await assert.rejects(server.verifyPurchase({ ...order, productId: 'docsahayak_premium_monthly' }));
   await assert.rejects(server.verifyPurchase({ ...order, productType: 'inapp' }));
   await assert.rejects(server.verifyPurchase(order), /confirm payment/);
   assert.equal(stored.isActive, false);
@@ -556,9 +556,9 @@ test('only an explicit Play rejection invalidates a cached token', async () => {
 });
 
 test('cleanup covers older app exports, including duplicate names, and preserves downloads and recent work', async () => {
-  const root = 'file:///app/formfit_exports/';
+  const root = 'file:///app/docsahayak_exports/';
   const items = Array.from({length: 65}, (_, i) => ({ uri: root + i, fileName: 'same.pdf' }));
-  const files = new Set([...items.map(f => f.uri), 'file:///Downloads/FormFit/0', 'cache/ff_upload_123.pdf', 'cache/ff_fast_123.jpg', 'cache/photo.jpg']);
+  const files = new Set([...items.map(f => f.uri), 'file:///Downloads/DocSahayak/0', 'cache/ds_upload_123.pdf', 'cache/ds_fast_123.jpg', 'cache/photo.jpg']);
   const api = await service('localStorage', { 'expo-file-system/legacy': {
     documentDirectory: 'file:///app/', cacheDirectory: 'cache/',
     readDirectoryAsync: async dir => [...files].filter(f => f.startsWith(dir)).map(f => f.slice(dir.length)),
@@ -569,5 +569,28 @@ test('cleanup covers older app exports, including duplicate names, and preserves
   await assert.rejects(api.clearAppExports('file:///Downloads/'));
   assert.equal(await api.clearAppExports(root), true);
   assert.equal(await api.clearOldCache(), 100);
-  assert.deepEqual([...files], ['file:///Downloads/FormFit/0', 'cache/ff_fast_123.jpg', 'cache/photo.jpg']);
+  assert.deepEqual([...files], ['file:///Downloads/DocSahayak/0', 'cache/ds_fast_123.jpg', 'cache/photo.jpg']);
+});
+
+test('DocSahayak release identity matches Expo, Android tools and Play products', () => {
+  const { expo } = require('../app.json');
+  const appId = 'com.souvikde.docsahayak';
+  assert.equal(expo.name, 'DocSahayak');
+  assert.equal(expo.scheme, 'docsahayak');
+  assert.equal(expo.android.package, appId);
+  assert.equal(expo.ios.bundleIdentifier, appId);
+  const moduleConfig = require('../modules/docsahayak/expo-module.config.json');
+  const nativeClass = appId + '.tools.DocSahayakToolsModule';
+  assert.deepEqual(moduleConfig.android.modules, [nativeClass]);
+  const kotlin = fs.readFileSync(__dirname + '/../modules/docsahayak/android/src/main/java/' +
+    nativeClass.replaceAll('.', '/') + '.kt', 'utf8');
+  assert.ok(kotlin.includes('package ' + appId + '.tools'));
+  assert.ok(kotlin.includes('Name("DocSahayakTools")'));
+  for (const file of ['../src/services/billingService.js', '../../src/config/appConfig.js',
+    '../../src/services/premiumService.js']) {
+    const source = fs.readFileSync(__dirname + '/' + file, 'utf8');
+    for (const plan of ['monthly', 'yearly']) {
+      assert.ok(source.includes('docsahayak_premium_' + plan), file + ' missing ' + plan);
+    }
+  }
 });

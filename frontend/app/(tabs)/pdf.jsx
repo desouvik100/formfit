@@ -104,7 +104,7 @@ export default function PdfStudioScreen() {
     if (!generatedPdf) return;
 
     try {
-      const saved = await saveExportedFile(generatedPdf.uri, 'formfit_doc', 'pdf');
+      const saved = await saveExportedFile(generatedPdf.uri, 'docsahayak_doc', 'pdf');
 
       const entry = await addRecentFile({
         shareOnly: doShare,
@@ -454,7 +454,7 @@ export default function PdfStudioScreen() {
                     style={[styles.saveBtn, { backgroundColor: theme.primary }]}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in FormFit'}</Text>
+                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in DocSahayak'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

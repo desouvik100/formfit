@@ -1,5 +1,5 @@
 /**
- * Pure-JS ZIP Reader & Writer for FormFit
+ * Pure-JS ZIP Reader & Writer for DocSahayak
  * Uses pako for RFC 1951 deflate/inflate so DOCX inspection and multi-image ZIP exports
  * run 100% on-device with no server uploads or extra native binaries.
  */

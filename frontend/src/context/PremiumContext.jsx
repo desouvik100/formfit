@@ -7,7 +7,7 @@ import { verifyPremiumPurchase } from '../services/api';
 import { PRODUCT_IDS, hasNativeBilling, fetchStoreCatalog, launchPlayPurchase,
   queryOwnedPlayPurchases } from '../services/billingService';
 
-const key = '@formfit_premium_status';
+const key = '@docsahayak_premium_status';
 const canVerify = hasNativeBilling && BACKEND_URL.startsWith('https://');
 const checkout = canVerify && process.env.EXPO_PUBLIC_PLAY_CHECKOUT === 'true';
 const PremiumContext = createContext(null);

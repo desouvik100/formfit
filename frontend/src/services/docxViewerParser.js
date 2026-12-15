@@ -1,5 +1,5 @@
 /**
- * On-Device DOCX Parser & HTML Renderer for FormFit
+ * On-Device DOCX Parser & HTML Renderer for DocSahayak
  * Reads OOXML (.docx) entirely locally using pure-JS ZIP + XML parsing.
  * Supports paragraphs, headings, bold/italic/underline/strike, colors, alignment,
  * ordered & bullet lists, tables (including gridSpan & shading), and embedded PNG/JPG/GIF images.
@@ -421,7 +421,7 @@ export const parseDocxToHtml = (bytes, options = {}) => {
       throw createDocError(
         'UNSUPPORTED_FILE',
         'Unsupported Office format',
-        'FormFit Document Viewer opens Word (.docx) and PDF files. Spreadsheets and presentations are not supported.'
+        'DocSahayak Document Viewer opens Word (.docx) and PDF files. Spreadsheets and presentations are not supported.'
       );
     }
     throw createDocError(
@@ -855,7 +855,7 @@ export const parseDocxToHtml = (bytes, options = {}) => {
         border-radius: 6px;
         margin: 8px 0;
       }
-      .doc-link { color: #5E35E8; text-decoration: underline; }
+      .doc-link { color: #4338CA; text-decoration: underline; }
       hr.doc-page-break {
         border: 0;
         border-top: 2px dashed ${borderColor};

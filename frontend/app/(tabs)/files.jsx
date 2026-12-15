@@ -135,7 +135,7 @@ export default function MyFilesScreen() {
     if (selectedIds.size === 0) return;
     Alert.alert(
       'Delete Selected Files',
-      `Remove from FormFit only · ${selectedIds.size} selected documents?`,
+      `Remove from DocSahayak only · ${selectedIds.size} selected documents?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -184,7 +184,7 @@ export default function MyFilesScreen() {
   const handleDelete = (id, fileName) => {
     Alert.alert(
       'Delete Document',
-      `Delete "${fileName}" from FormFit? Downloads will stay on your phone.`,
+      `Delete "${fileName}" from DocSahayak? Downloads will stay on your phone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -219,7 +219,7 @@ export default function MyFilesScreen() {
       {/* Editorial Header */}
       <Header
         title="My files"
-        subtitle={storageStats.totalFiles + " exports  ·  " + storageStats.totalFormatted + " in FormFit"}
+        subtitle={storageStats.totalFiles + " exports  ·  " + storageStats.totalFormatted + " in DocSahayak"}
         showBack
         rightAction={
           recentFiles.length > 0 ? (
@@ -290,7 +290,7 @@ export default function MyFilesScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={[styles.destinationTitle, { color: theme.text }]}>Auto-download</Text>
                 <Text style={[styles.destinationPath, { color: theme.primary }]}>
-                  {autoDownload ? 'Downloads / FormFit' : 'FormFit only'}
+                  {autoDownload ? 'Downloads / DocSahayak' : 'DocSahayak only'}
                 </Text>
               </View>
               <Switch accessibilityLabel="Save new exports to Downloads" value={autoDownload}
@@ -455,7 +455,7 @@ export default function MyFilesScreen() {
                   </View>
                   {supportsDownloads && (
                     <Text style={[styles.downloadStatus, { color: item.downloadUri ? theme.success : theme.textSecondary }]}>
-                      {item.downloadUri ? 'Downloaded' : item.downloadStatus === 'failed' ? 'Download failed · Retry in menu' : 'In FormFit'}
+                      {item.downloadUri ? 'Downloaded' : item.downloadStatus === 'failed' ? 'Download failed · Retry in menu' : 'In DocSahayak'}
                     </Text>
                   )}
                 </View>
@@ -586,7 +586,7 @@ export default function MyFilesScreen() {
                 setRenaming(actionSheetItem);setActionSheetItem(null);
               }}>
                 <Ionicons name="pencil-outline" size={18} color={theme.primary}/>
-                <Text style={[styles.actionSheetRowText,{color:theme.text,marginLeft:16}]}>Rename in FormFit</Text>
+                <Text style={[styles.actionSheetRowText,{color:theme.text,marginLeft:16}]}>Rename in DocSahayak</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.actionSheetRow}
@@ -604,7 +604,7 @@ export default function MyFilesScreen() {
                     {actionSheetItem.format === 'zip' ? 'Share ZIP' : 'Open file'}
                   </Text>
                   <Text style={[styles.actionSheetRowDesc, { color: theme.textSecondary }]}>
-                    {actionSheetItem.format === 'zip' ? 'Send the archive to another app' : 'Preview in FormFit'}
+                    {actionSheetItem.format === 'zip' ? 'Send the archive to another app' : 'Preview in DocSahayak'}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -640,7 +640,7 @@ export default function MyFilesScreen() {
                   <Ionicons name="trash-outline" size={18} color="#DC2626" />
                 </View>
                 <View style={styles.sheetActionCol}>
-                  <Text style={[styles.actionSheetRowText, { color: '#DC2626' }]}>Delete from FormFit</Text>
+                  <Text style={[styles.actionSheetRowText, { color: '#DC2626' }]}>Delete from DocSahayak</Text>
                   <Text style={[styles.actionSheetRowDesc, { color: theme.textSecondary }]}>
                     Downloads stay on your phone
                   </Text>

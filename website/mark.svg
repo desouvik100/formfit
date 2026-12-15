@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <title>DocSahayak</title>
+  <rect width="108" height="108" rx="24" fill="#4338ca"/>
+  <g id="symbol">
+    <path fill="#fff" fill-rule="evenodd" d="M26 27Q26 20 33 20H54A34 34 0 1 1 54 88H33Q26 88 26 81ZM40 34V74H54A20 20 0 1 0 54 34Z"/>
+    <path fill="#fff" d="M26 27Q26 20 33 20H54V35H26Z"/>
+    <path fill="#4338ca" d="M47 70L57 60L66 69L87 48L98 59L66 91Z"/>
+    <path d="M54 70L65 81L91 55" fill="none" stroke="#64f4bf" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path fill="#a5b4fc" d="M26 42V27Q26 20 33 20H48Z"/>
+  </g>
+</svg>

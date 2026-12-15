@@ -1,4 +1,4 @@
-package app.formfit.tools
+package com.souvikde.docsahayak.tools
 
 import android.app.Activity
 import android.content.ContentValues
@@ -28,7 +28,7 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-class FormFitToolsModule : Module() {
+class DocSahayakToolsModule : Module() {
   private val context get() = requireNotNull(appContext.reactContext)
   private var scanPromise: Promise? = null
   private val scanCode = 47321
@@ -40,7 +40,7 @@ class FormFitToolsModule : Module() {
   }
 
   private fun output(extension: String, write: (File) -> Unit): String {
-    val file = File.createTempFile("formfit_", extension, context.cacheDir)
+    val file = File.createTempFile("docsahayak_", extension, context.cacheDir)
     try {
       write(file)
       check(file.length() > 0)
@@ -52,14 +52,14 @@ class FormFitToolsModule : Module() {
   }
 
   override fun definition() = ModuleDefinition {
-    Name("FormFitTools")
+    Name("DocSahayakTools")
 
     AsyncFunction("publishDownload") { source: String, name: String ->
       require(Build.VERSION.SDK_INT >= 29)
       val uri = Uri.parse(source)
       require(uri.scheme == "file")
       val file = File(requireNotNull(uri.path)).canonicalFile
-      val exports = File(appContext.persistentFilesDirectory, "formfit_exports").canonicalFile
+      val exports = File(appContext.persistentFilesDirectory, "docsahayak_exports").canonicalFile
       require(file.parentFile == exports && file.isFile && file.length() > 0)
       require(name == File(name).name && !name.contains('\\') && !name.startsWith("."))
       val mime = when (name.substringAfterLast('.').lowercase()) {
@@ -75,7 +75,7 @@ class FormFitToolsModule : Module() {
       val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, mime)
-        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/FormFit/")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/DocSahayak/")
         put(MediaStore.MediaColumns.IS_PENDING, 1)
       }
       val target = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
