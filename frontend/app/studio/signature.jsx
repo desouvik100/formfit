@@ -200,6 +200,7 @@ export default function SignatureStudioScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
+        hasConversionInput={!!rawSignature}
         title="Signature Studio"
         subtitle="Ink clean & portal fit"
         showBack

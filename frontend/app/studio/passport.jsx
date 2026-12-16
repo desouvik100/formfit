@@ -247,6 +247,7 @@ export default function PassportStudioScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
+        hasConversionInput={!!sourceImage}
         title="Passport Photo Maker"
         subtitle="Consular biometric specifications & printable sheets"
         showBack

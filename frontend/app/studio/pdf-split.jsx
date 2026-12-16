@@ -176,6 +176,7 @@ export default function PdfSplitScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
+        hasConversionInput={!!selectedFile}
         title="Split PDF Document"
         subtitle="Extract specific pages or page ranges"
         showBack

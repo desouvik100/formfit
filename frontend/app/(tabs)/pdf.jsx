@@ -142,6 +142,7 @@ export default function PdfStudioScreen() {
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       {/* Editorial Header */}
       <Header
+        hasConversionInput={selectedImages.length > 0}
         title="Images to PDF"
         subtitle="Build, reorder & export PDF"
         showBack

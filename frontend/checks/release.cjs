@@ -134,7 +134,7 @@ test('only an earned reward starts the pass, and premium suppresses requests', a
         getConsentInfo: async () => ({ canRequestAds: allowed }),
       },
       AdsConsentPrivacyOptionsRequirementStatus: { REQUIRED: 'REQUIRED' },
-      BannerAdSize: {},
+      BannerAdSize: { BANNER: 'compact', ANCHORED_ADAPTIVE_BANNER: 'adaptive' },
       AdEventType: { CLOSED: 'close', ERROR: 'error' },
       RewardedAdEventType: { LOADED: 'load', EARNED_REWARD: 'earn' },
       RewardedAd: {
@@ -166,12 +166,14 @@ test('only an earned reward starts the pass, and premium suppresses requests', a
   allowed = true;
   await ads.setFreeTier(true);
   assert.equal(ads.getBanner().id, 'banner');
-  for (const path of ['/photo', '/pdf', '/studio/pdf-merge', '/studio/toolbox']) {
+  assert.equal(ads.getBanner().size, 'adaptive');
+  assert.equal(ads.getBanner(true).size, 'compact');
+  for (const path of ['/photo', '/pdf', '/studio/pdf-merge', '/studio/signature']) {
     assert.equal(ads.canOfferToolAd(path, false, false), true);
     assert.equal(ads.canOfferToolAd(path, true, false), false);
     assert.equal(ads.canOfferToolAd(path, false, true), false);
   }
-  for (const path of ['/', '/settings', '/files', '/premium', '/feedback', '/policies']) {
+  for (const path of ['/', '/settings', '/files', '/premium', '/feedback', '/policies', '/studio/toolbox', '/studio/pdf-viewer']) {
     assert.equal(ads.canOfferToolAd(path, false, false), false);
   }
   assert.equal(shows, 0);
@@ -190,6 +192,7 @@ test('only an earned reward starts the pass, and premium suppresses requests', a
   assert.equal(ads.hasSessionFeatureUnlock('dpi_600'), true);
   assert.equal(ads.getBanner(), null);
   assert.equal(ads.getTempAdFreeRemainingMinutes(), 60);
+  assert.equal(ads.getBanner(true), null);
   assert.equal(ads.canOfferToolAd('/photo', false, false), false);
   assert.equal((await ads.showRewardedAd()).unavailable, true);
   assert.equal(shows, 2);

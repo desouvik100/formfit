@@ -192,6 +192,7 @@ export default function DocxToPdfScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
+        hasConversionInput={!!selectedFile}
         title="Word to PDF"
         subtitle="Convert .docx & .doc to PDF"
         showBack

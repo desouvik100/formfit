@@ -1,4 +1,5 @@
 import React from 'react';
+import BannerAdView from '../ads/BannerAdView';
 import ToolAdOffer from '../ads/ToolAdOffer';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -10,6 +11,7 @@ export const Header = ({
   title,
   subtitle,
   showBack = false,
+  hasConversionInput = false,
   onBack,
   rightAction,
 }) => {
@@ -26,6 +28,7 @@ export const Header = ({
 
   return (
     <>
+      {hasConversionInput && <BannerAdView compact />}
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         <View style={styles.leftRow}>
           {showBack && (
@@ -51,7 +54,7 @@ export const Header = ({
         </View>
         {rightAction && <View style={styles.rightAction}>{rightAction}</View>}
       </View>
-      <ToolAdOffer />
+      {!hasConversionInput && <ToolAdOffer />}
     </>
   );
 };

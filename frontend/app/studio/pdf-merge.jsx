@@ -134,6 +134,7 @@ export default function PdfMergeScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
+        hasConversionInput={pdfFiles.length > 0}
         title="Merge PDF Files"
         subtitle="Combine multiple documents into one clean file"
         showBack

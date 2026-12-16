@@ -358,6 +358,7 @@ export default function PdfCompressScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
+        hasConversionInput={!!selectedPdf}
         title="Compress PDF"
         subtitle="Shrink PDF size cleanly on your device"
         showBack

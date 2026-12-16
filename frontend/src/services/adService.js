@@ -42,10 +42,11 @@ export const needsPrivacyOptions = () => privacyRequired;
 export const hasRewardedAds = () => active && ready && !!getAdUnitId('rewarded');
 export function canOfferToolAd(path, isPremium, isLoading) {
   return !isPremium && !isLoading && hasRewardedAds() && !getTempAdFreeRemainingMinutes()
-    && (path === '/photo' || path === '/pdf' || path.startsWith('/studio/'));
+    && (path === '/photo' || path === '/pdf' || (path.startsWith('/studio/')
+      && path !== '/studio/pdf-viewer' && path !== '/studio/toolbox'));
 }
-export const getBanner = () => active && ready && !getTempAdFreeRemainingMinutes()
-  ? { Component: sdk.BannerAd, size: sdk.BannerAdSize.ANCHORED_ADAPTIVE_BANNER, id: getAdUnitId('banner') }
+export const getBanner = (compact = false) => active && ready && !getTempAdFreeRemainingMinutes()
+  ? { Component: sdk.BannerAd, size: compact ? sdk.BannerAdSize.BANNER : sdk.BannerAdSize.ANCHORED_ADAPTIVE_BANNER, id: getAdUnitId('banner') }
   : null;
 
 async function configure(privacy = false) {
