@@ -1,9 +1,10 @@
 /**
  * PDF-to-DOCX Converter Service
  * Uses PDF.js for text extraction and basic DOCX generation
- * Note: Limited to text-based PDFs, no OCR support
+ * Uses local OCR for pages without embedded text
  */
 
+import { readScan } from './scanOcr.js';
 import { PDFDocument } from 'pdf-lib';
 import fs from 'fs/promises';
 import { logger } from '../config/logger.js';
@@ -13,7 +14,7 @@ import { Document, Paragraph, TextRun, Packer } from 'docx';
 const MAX_PDF_SIZE_MB = 25;
 const MAX_PAGES = 50;
 
-async function extractTextFromPdf(pdfPath, maxPages = MAX_PAGES) {
+async function extractTextFromPdf(pdfPath, maxPages = MAX_PAGES, useOcr = false) {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const bytes = await fs.readFile(pdfPath);
   const task = getDocument({
@@ -27,12 +28,14 @@ async function extractTextFromPdf(pdfPath, maxPages = MAX_PAGES) {
       throw new Error(`PDF has too many pages (${pageCount}). Maximum supported: ${maxPages} pages.`);
     }
     const pages = [];
+    const deadline = Date.now() + 90000;
     let characters = 0;
     for (let i = 1; i <= pageCount; i++) {
       const page = await pdf.getPage(i);
       try {
         const { items } = await page.getTextContent();
-        const line = items.map(item => (item.str || '') + (item.hasEOL ? '\n' : '')).join('');
+        let line = items.map(item => (item.str || '') + (item.hasEOL ? '\n' : '')).join('');
+        if (useOcr && !line.trim()) line = await readScan(pdfPath, i, deadline);
         characters += line.length;
         if (characters > 1500000) throw new Error('PDF contains too much text. Split the document first.');
         pages.push(line);
@@ -110,14 +113,11 @@ export async function convertPdfToDocx(inputPath, outputPath, options = {}) {
     }
 
     // Extract text from PDF
-    const { text, pageCount, hasText } = await extractTextFromPdf(inputPath, maxPages);
+    const { text, pageCount, hasText } = await extractTextFromPdf(inputPath, maxPages, true);
 
     // Check if PDF has extractable text
     if (!hasText) {
-      throw new Error(
-        'This PDF appears to be scanned or image-based. Text extraction is not possible without OCR. ' +
-        'Please use a text-based PDF created from Word, Google Docs, or similar applications.'
-      );
+      throw new Error('No readable text in scanned or blank PDF.');
     }
 
     logger.info(`Extracted ${text.length} characters from ${pageCount} pages`);
@@ -208,7 +208,7 @@ export function getConversionLimitations() {
     maxFileSizeMB: MAX_PDF_SIZE_MB,
     maxPages: MAX_PAGES,
     limitations: [
-      'Text-based PDFs only (no OCR for scanned documents)',
+      'Check OCR results for errors on scanned pages (English, Bengali, Hindi)',
       'Complex layouts and multi-column formatting may not be preserved',
       'Images, charts, and graphics are not extracted',
       'Tables may lose formatting and require manual adjustment',
@@ -223,7 +223,7 @@ export function getConversionLimitations() {
       'Text-heavy documents without complex layouts'
     ],
     notSuitableFor: [
-      'Scanned documents or photos of documents',
+      'Blurry scans or handwritten documents',
       'Complex multi-column layouts',
       'Forms with fillable fields',
       'Documents with embedded multimedia',

@@ -71,3 +71,39 @@ test('Bengali and Hindi survive a Word round trip or fail explicitly without Lib
     await fs.rm(dir, { recursive: true, force: true });
   }
 }, 45000);
+
+test('image-only and mixed PDFs produce editable Word text in page order', async () => {
+  const { createCanvas } = await import('@napi-rs/canvas');
+  const canvas = createCanvas(1200, 600);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0, 0, 1200, 600);
+  ctx.fillStyle = 'black';
+  ctx.font = '70px sans-serif';
+  ctx.fillText('Invoice number 12345', 80, 260);
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scan-test-'));
+  try {
+    const pdf = await PDFDocument.create();
+    const scan = await pdf.embedPng(canvas.toBuffer('image/png'));
+    pdf.addPage([600, 300]).drawImage(scan, { width: 600, height: 300 });
+    const src = path.join(dir, 'source.pdf');
+    for (const mixed of [false, true]) {
+      if (mixed) {
+        pdf.insertPage(0).drawText('Before scan', { x: 50, y: 500 });
+        pdf.addPage().drawText('After scan', { x: 50, y: 500 });
+      }
+      await fs.writeFile(src, await pdf.save());
+      const file = path.join(dir, String(mixed) + '.docx');
+      await convertPdfToDocx(src, file);
+      const zip = new StreamZip.async({ file });
+      try {
+        const xml = (await zip.entryData('word/document.xml')).toString();
+        expect(xml).toMatch(mixed ? /Before scan.*Invoice number 12345.*After scan/s : /Invoice number 12345/);
+      } finally {
+        await zip.close();
+      }
+    }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}, 45000);
