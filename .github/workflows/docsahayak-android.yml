@@ -1,0 +1,154 @@
+name: DocSahayak Android
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/docsahayak-android.yml'
+      - 'src/config/appConfig.js'
+      - 'src/services/premiumService.js'
+      - 'website/app-ads.txt'
+  push:
+    branches: [main, review/docsahayak-android-ci]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/docsahayak-android.yml'
+      - 'src/config/appConfig.js'
+      - 'src/services/premiumService.js'
+      - 'website/app-ads.txt'
+  workflow_dispatch:
+    inputs:
+      sign_bundle:
+        description: Sign the test AAB with the Play upload key (main only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: docsahayak-android-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Run release checks
+        run: |
+          npm ci --include=dev
+          node --experimental-vm-modules --test checks/release.cjs
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: github.event_name != 'pull_request'
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            frontend/package-lock.json
+            frontend/modules/docsahayak/android/build.gradle
+            frontend/app.config.js
+      - name: Install Android SDK components
+        if: github.event_name != 'pull_request'
+        run: |
+          if ! command -v 7z >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y 7zip
+          fi
+          sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+          df -h .
+      - name: Load optional Firebase configuration on main
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          FIREBASE: ${{ secrets.DS_GOOGLE_SERVICES_B64 }}
+        run: |
+          umask 077
+          if [[ -n "$FIREBASE" ]]; then
+            printf '%s' "$FIREBASE" | base64 -d > google-services.json
+          else
+            echo "::notice::No Firebase configuration. Analytics disabled."
+          fi
+      - name: Build standalone QA APK and unsigned test AAB
+        if: github.event_name != 'pull_request'
+        run: |
+          # Limit parallelism for CMake builds.
+          export CMAKE_BUILD_PARALLEL_LEVEL=2
+          node scripts/play-bundle.cjs --with-apk
+          cd dist
+          unzip -tq DocSahayak.apk
+          unzip -tq DocSahayak-test-unsigned.aab
+          sha256sum DocSahayak.apk DocSahayak-test-unsigned.aab
+      - name: Re-sign APK with persistent QA key when supplied
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          KEY: ${{ secrets.DS_QA_P12_B64 }}
+          PASS: ${{ secrets.DS_QA_PASSWORD }}
+        run: |
+          if [[ -z "$KEY$PASS" ]]; then
+            echo "::notice::Disposable QA key. This APK cannot update your installed QA build."
+            exit 0
+          fi
+          test -n "$KEY" && test -n "$PASS" || { echo "::error::Supply both QA secrets"; exit 1; }
+          umask 077
+          key="$RUNNER_TEMP/qa.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY" | base64 -d > "$key"
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-key-alias qa --ks-pass env:PASS --out dist/qa.apk dist/DocSahayak.apk
+          "$signer" verify --verbose --print-certs dist/qa.apk
+          mv dist/qa.apk dist/DocSahayak.apk
+      - name: Sign Play test bundle only on explicit main dispatch
+        if: github.event_name == 'workflow_dispatch' && inputs.sign_bundle && github.ref == 'refs/heads/main'
+        env:
+          KEY: ${{ secrets.DS_UPLOAD_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.DS_UPLOAD_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.DS_UPLOAD_KEY_PASSWORD }}
+          ALIAS: ${{ secrets.DS_UPLOAD_ALIAS }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/upload.keystore"
+          trap 'rm -f "$key"' EXIT
+          test -n "$KEY" && test -n "$STORE_PASS" && test -n "$KEY_PASS" && test -n "$ALIAS" || exit 1
+          printf '%s' "$KEY" | base64 -d > "$key"
+          cd dist
+          jarsigner -keystore "$key" -storepass:env STORE_PASS -keypass:env KEY_PASS -signedjar DocSahayak-play-test.aab DocSahayak-test-unsigned.aab "$ALIAS"
+          jarsigner -verify DocSahayak-play-test.aab > "$RUNNER_TEMP/verify.txt"
+          grep -F 'jar verified.' "$RUNNER_TEMP/verify.txt"
+          rm DocSahayak-test-unsigned.aab
+      - name: Encrypt downloads on main
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        id: pack
+        env:
+          PASSWORD: ${{ secrets.DS_ARCHIVE_PASSWORD }}
+        run: |
+          if [[ -z "$PASSWORD" ]]; then
+            echo "::warning::Build verified only. Set DS_ARCHIVE_PASSWORD for encrypted downloads."
+            exit 0
+          fi
+          [[ ${#PASSWORD} -ge 24 ]] || { echo "::error::Use a random password of 24+ characters"; exit 1; }
+          cd dist
+          sha256sum DocSahayak.apk DocSahayak-*.aab > SHA256SUMS
+          archiver=$(command -v 7z || command -v 7zz)
+          "$archiver" a -t7z -mhe=on -mx=0 -p"$PASSWORD" "$RUNNER_TEMP/DocSahayak.7z" DocSahayak.apk DocSahayak-*.aab SHA256SUMS
+          "$archiver" t -p"$PASSWORD" "$RUNNER_TEMP/DocSahayak.7z"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.pack.outputs.ready == 'true'
+        with:
+          name: DocSahayak-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/DocSahayak.7z
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
