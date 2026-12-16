@@ -67,7 +67,11 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y 7zip
           fi
-          sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then
+            sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+          fi
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
           df -h .
       - name: Load optional Firebase configuration on main
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
