@@ -313,7 +313,7 @@ export default function MyFilesScreen() {
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
         title="My files"
-        subtitle={storageStats.totalFiles + ' exports · ' + storageStats.totalFormatted + ' in DocSahayak'}
+        subtitle={recentFiles.length ? storageStats.totalFiles + (storageStats.totalFiles === 1 ? ' file · ' : ' files · ') + storageStats.totalFormatted : undefined}
         showBack
         rightAction={
           recentFiles.length > 0 ? (
@@ -329,19 +329,6 @@ export default function MyFilesScreen() {
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
                 <Ionicons name={viewMode === 'grid' ? 'list-outline' : 'grid-outline'} size={17} color={theme.text} />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                accessibilityLabel="Sort documents"
-                onPress={() => {
-                  tapHaptic();
-                  setIsSortModalOpen(true);
-                }}
-                style={[styles.headerIconBtn, { backgroundColor: theme.surface, borderColor: theme.cardBorder }, shadows.subtle]}
-                activeOpacity={0.75}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Ionicons name="swap-vertical-outline" size={17} color={theme.text} />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -370,14 +357,14 @@ export default function MyFilesScreen() {
       />
 
       {/* Search Bar */}
-      <View style={styles.searchWrapper}>
-        <View style={[styles.searchPill, { backgroundColor: theme.surface, borderColor: theme.cardBorder }, shadows.subtle]}>
+      {(recentFiles.length > 0 || !!searchQuery) && <View style={styles.searchWrapper}>
+        <View style={[styles.searchPill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <Ionicons name="search-outline" size={18} color={theme.primary} />
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search by document name or type"
-            placeholderTextColor={theme.textMuted}
+            placeholder="Search files"
+            placeholderTextColor={theme.textSecondary}
             style={[styles.searchInput, { color: theme.text }]}
             returnKeyType="search"
           />
@@ -387,30 +374,28 @@ export default function MyFilesScreen() {
             </TouchableOpacity>
           )}
         </View>
-      </View>
+      </View>}
 
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />}
       >
-        {/* Vault Hero Summary + Auto-Download Control */}
-        <View style={[styles.vaultCard, shadows.elevated]}>
-          <View pointerEvents="none" style={styles.vaultGlowTop} />
-          <View pointerEvents="none" style={styles.vaultGlowBottom} />
-
-          <View style={styles.vaultTopRow}>
+        {(supportsDownloads || recentFiles.length > 0) && (
+        <View style={[styles.vaultCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          {supportsDownloads && <View style={styles.vaultTopRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.vaultEyebrow}>DOCSAHAYAK VAULT</Text>
-              <View style={styles.vaultMetricRow}>
-                <Text style={styles.vaultMetricValue}>{storageStats.totalFormatted}</Text>
-                <Text style={styles.vaultMetricCount}>
-                  · {storageStats.totalFiles} {storageStats.totalFiles === 1 ? 'file' : 'files'}
-                </Text>
-              </View>
+              <Text style={[styles.autoSaveTitle, { color: theme.text }]}>Auto-download</Text>
+              <Text style={[styles.autoSaveSub, { color: theme.textSecondary }]}>
+                {autoDownload ? 'Deleting an app copy keeps the file in Downloads.' : 'New files stay in DocSahayak.'}
+              </Text>
             </View>
-
-            {supportsDownloads && (
+            <Switch accessibilityLabel="Save new exports to Downloads" value={autoDownload}
+              thumbColor="#FFFFFF" trackColor={{ true: theme.primary, false: theme.borderStrong }}
+              onValueChange={value => changeDownloads(value).catch(() => Alert.alert('Could not update preference'))} />
+          </View>}
+          {supportsDownloads && (
               <TouchableOpacity
                 accessibilityRole="button"
                 activeOpacity={0.85}
@@ -418,17 +403,17 @@ export default function MyFilesScreen() {
                   tapHaptic();
                   openDownloads();
                 }}
-                style={styles.vaultOpenBtn}
+                style={[styles.vaultOpenBtn, { borderTopColor: theme.border }]}
               >
-                <Ionicons name="folder-open-outline" size={14} color="#134336" />
-                <Text style={styles.vaultOpenBtnText}>Downloads</Text>
+                <Ionicons name="folder-open-outline" size={18} color={theme.badgeText} />
+                <Text style={[styles.vaultOpenBtnText, { color: theme.badgeText }]}>Open Downloads</Text>
+                <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
               </TouchableOpacity>
-            )}
-          </View>
+          )}
 
           {recentFiles.length > 0 && (
             <View style={styles.breakdownWrap}>
-              <View style={styles.breakdownTrack}>
+              <View style={[styles.breakdownTrack, { backgroundColor: theme.surfaceSubtle }]}>
                 {storageBreakdown.map((seg) =>
                   seg.bytes > 0 ? (
                     <View
@@ -457,7 +442,7 @@ export default function MyFilesScreen() {
                       style={styles.legendChip}
                     >
                       <View style={[styles.legendDot, { backgroundColor: seg.color }]} />
-                      <Text style={styles.legendLabel}>
+                      <Text style={[styles.legendLabel, { color: theme.textSecondary }]}>
                         {seg.label} ({seg.count})
                       </Text>
                     </TouchableOpacity>
@@ -466,35 +451,10 @@ export default function MyFilesScreen() {
             </View>
           )}
 
-          {supportsDownloads && (
-            <View style={styles.vaultDivider}>
-              <View style={styles.autoSaveRow}>
-                <View style={styles.autoSaveIcon}>
-                  <Ionicons name={autoDownload ? 'cloud-done-outline' : 'lock-closed-outline'} size={17} color="#BDF5DC" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.autoSaveTitle}>
-                    {autoDownload ? 'Auto-save to Downloads / DocSahayak' : 'Private app storage'}
-                  </Text>
-                  <Text style={styles.autoSaveSub} numberOfLines={2}>
-                    {autoDownload
-                      ? 'New exports also save to Downloads. Deleting here leaves phone copies.'
-                      : 'Keep new exports inside the app. Use a file menu to download a copy.'}
-                  </Text>
-                </View>
-                <Switch
-                  accessibilityLabel="Save new exports to Downloads"
-                  value={autoDownload}
-                  thumbColor="#FFFFFF"
-                  trackColor={{ true: '#10B981', false: 'rgba(255,255,255,0.22)' }}
-                  onValueChange={(value) => changeDownloads(value).catch(() => Alert.alert('Could not update preference'))}
-                />
-              </View>
-            </View>
-          )}
         </View>
+        )}
 
-        {/* Category Filter Pills */}
+        {recentFiles.length > 0 && <>
         <View style={styles.filterSection}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
             {FILTERS.map((f) => {
@@ -583,13 +543,15 @@ export default function MyFilesScreen() {
 
         {/* Section Readout */}
         <View style={styles.listHeaderRow}>
-          <Text style={[styles.listHeaderOverline, { color: theme.textMuted }]}>
+          <Text style={[styles.listHeaderOverline, { color: theme.textSecondary }]}>
             {processedList.length} {processedList.length === 1 ? 'DOCUMENT' : 'DOCUMENTS'}
           </Text>
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={() => setIsSortModalOpen(true)}
-            style={styles.sortReadoutBtn}
+            accessibilityRole="button"
+            accessibilityLabel={'Sort documents, ' + SORT_OPTIONS.find(option => option.id === sortOption)?.label}
+            onPress={() => { tapHaptic(); setIsSortModalOpen(true); }}
+            hitSlop={8} style={styles.sortReadoutBtn}
           >
             <Text style={[styles.sortReadout, { color: theme.badgeText }]}>
               {SORT_OPTIONS.find((s) => s.id === sortOption)?.label}
@@ -598,9 +560,10 @@ export default function MyFilesScreen() {
           </TouchableOpacity>
         </View>
 
+        </>}
         {/* Empty State or Files Grid/List */}
         {processedList.length === 0 ? (
-          <View style={[styles.emptyContainer, { backgroundColor: theme.surface, borderColor: theme.cardBorder }, shadows.subtle]}>
+          <View style={styles.emptyContainer}>
             <View style={[styles.emptyStage, { backgroundColor: isDark ? '#1E2130' : '#F4F1FF' }]}>
               <View style={[styles.emptyDocBack, { backgroundColor: isDark ? '#2A2F45' : '#E0DBFF' }]} />
               <View style={[styles.emptyDocFront, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
@@ -613,14 +576,14 @@ export default function MyFilesScreen() {
             </View>
 
             <Text style={[styles.emptyTitle, { color: theme.text }]}>
-              {hasActiveCriteria ? 'No matching documents' : 'Your vault is empty'}
+              {hasActiveCriteria ? 'No matching documents' : 'No saved files yet'}
             </Text>
             <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
               {searchQuery.trim()
                 ? `Nothing matched "${searchQuery}". Try another keyword or clear filters.`
                 : hasActiveCriteria
-                ? 'No exports in this category yet. Switch back to all files or create one below.'
-                : 'Resized photos, clean signatures, and merged PDFs you save will be organized here.'}
+                ? 'Try another category or show all files.'
+                : 'Photos and documents you export will appear here.'}
             </Text>
 
             {hasActiveCriteria ? (
@@ -652,14 +615,6 @@ export default function MyFilesScreen() {
                 >
                   <Ionicons name="images-outline" size={15} color={theme.badgeText} />
                   <Text style={[styles.emptyActionText, { color: theme.badgeText }]}>Photo to PDF</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  activeOpacity={0.82}
-                  onPress={() => { tapHaptic(); router.push('/studio/toolbox'); }}
-                  style={[styles.emptyActionChip, { backgroundColor: theme.badgeBg }]}
-                >
-                  <Ionicons name="scan-outline" size={15} color={theme.badgeText} />
-                  <Text style={[styles.emptyActionText, { color: theme.badgeText }]}>More tools</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -1250,84 +1205,12 @@ const styles = StyleSheet.create({
     paddingBottom: 42,
   },
 
-  // Vault Hero Card
-  vaultCard: {
-    backgroundColor: '#1E1B4B',
-    borderRadius: 22,
-    padding: 18,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(165, 180, 252, 0.22)',
-    overflow: 'hidden',
-    position: 'relative',
-    gap: 14,
-  },
-  vaultGlowTop: {
-    position: 'absolute',
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    backgroundColor: '#6366F1',
-    opacity: 0.25,
-    top: -65,
-    right: -35,
-  },
-  vaultGlowBottom: {
-    position: 'absolute',
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: '#10B981',
-    opacity: 0.14,
-    bottom: -52,
-    left: -25,
-  },
-  vaultTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  vaultEyebrow: {
-    color: '#A5B4FC',
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 4,
-  },
-  vaultMetricRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-    flexWrap: 'wrap',
-  },
-  vaultMetricValue: {
-    color: '#FFFFFF',
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  vaultMetricCount: {
-    color: '#DED9FA',
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
-  vaultOpenBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#D4F8E9',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-  },
-  vaultOpenBtnText: {
-    color: '#134336',
-    fontSize: 12,
-    fontWeight: '800',
-  },
+  vaultCard: { borderRadius: 15, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, marginBottom: 16, borderWidth: 1 },
+  vaultTopRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 12 },
+  vaultOpenBtn: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 46, borderTopWidth: StyleSheet.hairlineWidth },
+  vaultOpenBtnText: { flex: 1, fontSize: 14, fontWeight: '600' },
   breakdownWrap: {
-    gap: 9,
+    paddingBottom: 8, gap: 9,
   },
   breakdownTrack: {
     height: 7,
@@ -1361,35 +1244,8 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '600',
   },
-  vaultDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255, 255, 255, 0.15)',
-    paddingTop: 12,
-  },
-  autoSaveRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  autoSaveIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    backgroundColor: 'rgba(189, 245, 220, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  autoSaveTitle: {
-    color: '#FFFFFF',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  autoSaveSub: {
-    color: '#C7C2EC',
-    fontSize: 11.5,
-    lineHeight: 16,
-    marginTop: 1,
-  },
+  autoSaveTitle: { fontSize: 15, fontWeight: '600' },
+  autoSaveSub: { fontSize: 13, lineHeight: 18, marginTop: 3 },
 
   // Filters
   filterSection: {
@@ -1483,9 +1339,7 @@ const styles = StyleSheet.create({
 
   // Empty state
   emptyContainer: {
-    borderRadius: 22,
-    borderWidth: 1,
-    padding: 26,
+    paddingVertical: 38, paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
@@ -1543,6 +1397,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyActionChip: {
+    minHeight: 44, justifyContent: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

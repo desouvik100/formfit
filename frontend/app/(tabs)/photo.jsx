@@ -747,7 +747,7 @@ export default function PhotoStudioScreen() {
       <Header
         hasConversionInput={!!selectedImage}
         title="Photo studio"
-        subtitle="Resize, frame and check portal limits"
+        subtitle="Prepare a photo for upload"
         showBack
         rightAction={
           selectedImage ? (
@@ -804,6 +804,7 @@ export default function PhotoStudioScreen() {
                 <TouchableOpacity
                   onPress={handlePromptSource}
                   activeOpacity={0.82}
+                  accessibilityRole="button" accessibilityLabel="Choose a photo"
                   style={styles.emptyFrameTouch}
                 >
                   <View style={[styles.emptyAvatarRing, { backgroundColor: theme.badgeBg }]}>
@@ -850,7 +851,7 @@ export default function PhotoStudioScreen() {
                 </View>
               )}
 
-              {showBiometricGuide && !isShowingProcessed && (
+              {selectedImage && showBiometricGuide && !isShowingProcessed && (
                 <View style={styles.biometricGuideOverlay} pointerEvents="none">
                   <View style={styles.biometricOval} />
                   <View style={styles.biometricCrownLine} />
@@ -904,7 +905,7 @@ export default function PhotoStudioScreen() {
           )}
 
           {/* Top-Right Controls: Rotate + Guide on/off */}
-          <View style={styles.stageTopRightRow}>
+          {selectedImage && !isShowingProcessed && <View style={styles.stageTopRightRow}>
             <TouchableOpacity
               onPress={handleRotate}
               disabled={!selectedImage}
@@ -947,7 +948,7 @@ export default function PhotoStudioScreen() {
                 Guide
               </Text>
             </TouchableOpacity>
-          </View>
+          </View>}
 
           {/* Bottom-Left Dimensions + Output File Size Badge */}
           <TouchableOpacity
@@ -987,7 +988,7 @@ export default function PhotoStudioScreen() {
             </Text>
           </TouchableOpacity>
 
-          {/* Bottom-Right: Quick Zoom Capsule OR Gallery/Camera Pills */}
+          {/* Zoom and framing */}
           {selectedImage ? (
             !isShowingProcessed && fitMode === 'fill' ? (
               <View style={[styles.zoomCapsule, { backgroundColor: isDark ? theme.surfaceElevated : '#FFFFFF' }]}>
@@ -1031,26 +1032,7 @@ export default function PhotoStudioScreen() {
                 {isShowingProcessed ? 'Tap size badge to save' : 'Full photo padded'}
               </Text>
             )
-          ) : (
-            <View style={styles.stagePickRow}>
-              <TouchableOpacity
-                onPress={handlePickGallery}
-                style={[styles.stagePickPill, { backgroundColor: theme.surface }]}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Ionicons name="images-outline" size={13} color={theme.primary} />
-                <Text style={[styles.stagePickLink, { color: theme.primary }]}>Gallery</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleCaptureCamera}
-                style={[styles.stagePickPill, { backgroundColor: theme.surface }]}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Ionicons name="camera-outline" size={13} color={theme.primary} />
-                <Text style={[styles.stagePickLink, { color: theme.primary }]}>Camera</Text>
-              </TouchableOpacity>
-            </View>
-          )}
+          ) : null}
         </View>
 
         {/* Inline Export Ready Status Strip */}
@@ -1097,7 +1079,7 @@ export default function PhotoStudioScreen() {
       >
         {/* 1. Purpose & dimensions */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionPrompt, { color: theme.text }]}>1. Purpose & dimensions</Text>
+          <Text style={[styles.sectionPrompt, { color: theme.text }]}>Photo size</Text>
           <TouchableOpacity
             onPress={() => {
               tapHaptic();
@@ -1127,7 +1109,6 @@ export default function PhotoStudioScreen() {
                     backgroundColor: active ? theme.primary : pillIdleBg,
                     borderColor: active ? theme.primary : pillIdleBorder,
                   },
-                  shadows.subtle,
                 ]}
               >
                 <Text style={[styles.purposeLabel, { color: active ? '#FFFFFF' : theme.text }]}>
@@ -1143,8 +1124,8 @@ export default function PhotoStudioScreen() {
 
         {/* 2. Max file size */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionPrompt, { color: theme.text }]}>2. Upload size limit</Text>
-          <Text style={[styles.sectionHint, { color: theme.textMuted }]}>Portal ceiling</Text>
+          <Text style={[styles.sectionPrompt, { color: theme.text }]}>Maximum file size</Text>
+
         </View>
 
         <View style={styles.kbPillsWrap}>
@@ -1165,7 +1146,6 @@ export default function PhotoStudioScreen() {
                     backgroundColor: active ? pillActiveBg : pillIdleBg,
                     borderColor: active ? theme.primary : pillIdleBorder,
                   },
-                  shadows.subtle,
                 ]}
               >
                 <Text style={[styles.choicePillText, { color: active ? pillActiveText : theme.text }]}>
@@ -1187,9 +1167,9 @@ export default function PhotoStudioScreen() {
 
         {/* 3. Framing & backdrop */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionPrompt, { color: theme.text }]}>3. Framing & backdrop</Text>
+          <Text style={[styles.sectionPrompt, { color: theme.text }]}>Framing</Text>
           <Text style={[styles.sectionHint, { color: theme.textMuted }]}>
-            {fitMode === 'fill' ? 'Drag or pinch preview' : 'Adds margin color'}
+            {selectedImage && !isShowingProcessed ? (fitMode === 'fill' ? 'Drag or pinch to adjust' : 'Adds a border') : null}
           </Text>
         </View>
 
@@ -1294,7 +1274,6 @@ export default function PhotoStudioScreen() {
           style={[
             styles.advancedHeaderCard,
             { backgroundColor: pillIdleBg, borderColor: dimensionValidationError ? theme.danger : pillIdleBorder },
-            shadows.subtle,
           ]}
         >
           <View style={styles.advancedHeaderLeft}>
@@ -1710,6 +1689,25 @@ export default function PhotoStudioScreen() {
               )}
             </TouchableOpacity>
           </View>
+        ) : !selectedImage ? (
+            <View style={styles.stagePickRow}>
+              <TouchableOpacity
+                onPress={handlePickGallery}
+                style={[styles.stagePickPill, { backgroundColor: theme.primary, flex: 1.45 }]}
+                accessibilityRole="button"
+              >
+                <Ionicons name="images-outline" size={19} color="#FFFFFF" />
+                <Text style={[styles.stagePickLink, { color: '#FFFFFF' }]}>Gallery</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleCaptureCamera}
+                style={[styles.stagePickPill, { backgroundColor: theme.badgeBg }]}
+                accessibilityRole="button"
+              >
+                <Ionicons name="camera-outline" size={19} color={theme.badgeText} />
+                <Text style={[styles.stagePickLink, { color: theme.badgeText }]}>Camera</Text>
+              </TouchableOpacity>
+            </View>
         ) : (
           <TouchableOpacity
             onPress={handleProcessImage}
@@ -1720,18 +1718,16 @@ export default function PhotoStudioScreen() {
             {isProcessing ? (
               <ActivityIndicator size="small" color="#FFFFFF" />
             ) : (
-              <Ionicons name={selectedImage ? 'sparkles-outline' : 'image-outline'} size={18} color="#FFFFFF" />
+              <Ionicons name={'download-outline'} size={18} color="#FFFFFF" />
             )}
             <Text style={[styles.primaryExportText, { color: '#FFFFFF' }]}>
               {isProcessing
                 ? 'Exporting photo…'
-                : selectedImage
-                  ? 'Export photo'
-                  : 'Choose a photo'}
+                : 'Export photo'}
             </Text>
           </TouchableOpacity>
         )}
-        <Text style={[styles.privacyFooterText, { color: theme.textMuted }]}>
+        <Text style={[styles.privacyFooterText, { color: theme.textSecondary }]}>
           {selectedImage && !dimensionValidationError
             ? `${computedPxW} × ${computedPxH} px · ${dpi} DPI · ${targetMaxKB ? `≤ ${targetMaxKB} KB` : 'Best quality'} · Processed on device`
             : 'Processed privately on your device'}
@@ -1894,7 +1890,7 @@ const styles = StyleSheet.create({
   },
   canvasStage: {
     height: 204,
-    borderRadius: 20,
+    borderRadius: 15,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2058,27 +2054,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
   },
-  stagePickRow: {
-    position: 'absolute',
-    bottom: 10,
-    right: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
+  stagePickRow: { flexDirection: 'row', gap: 10 },
   stagePickPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    ...shadows.subtle,
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 8, paddingVertical: 12, minHeight: 50, borderRadius: 13,
   },
-  stagePickLink: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
+  stagePickLink: { fontSize: 15, fontWeight: '600', flexShrink: 1 },
   readyBanner: {
     flexDirection: 'row',
     alignItems: 'center',
