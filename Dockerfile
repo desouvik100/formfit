@@ -6,6 +6,7 @@ FROM node:24-bookworm-slim
 # Install LibreOffice and required dependencies
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
+    poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-ben tesseract-ocr-hin \
     libreoffice-writer \
     libreoffice-common \
     fonts-noto-core \

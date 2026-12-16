@@ -543,7 +543,7 @@ export const getConversionLimitations = async () => {
       maxFileSizeMB: 25,
       maxPages: 50,
       limitations: [
-        'Text-based PDFs only (no OCR for scanned documents)',
+        'Check OCR results for errors on scanned pages (English, Bengali, Hindi)',
         'Complex layouts may be simplified',
         'Images and graphics not extracted',
         'Tables may need manual adjustment'
@@ -554,7 +554,7 @@ export const getConversionLimitations = async () => {
         'Text-heavy documents'
       ],
       notSuitableFor: [
-        'Scanned documents or photos',
+        'Blurry scans or handwritten documents',
         'Complex multi-column layouts',
         'Password-protected PDFs'
       ]
