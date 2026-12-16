@@ -8,7 +8,7 @@ import { readScan } from './scanOcr.js';
 import { PDFDocument } from 'pdf-lib';
 import fs from 'fs/promises';
 import { logger } from '../config/logger.js';
-import { Document, Paragraph, TextRun, Packer } from 'docx';
+import { Document, Paragraph, TextRun, ImageRun, Packer } from 'docx';
 
 // Conversion configuration defaults
 const MAX_PDF_SIZE_MB = 25;
@@ -29,13 +29,20 @@ async function extractTextFromPdf(pdfPath, maxPages = MAX_PAGES, useOcr = false)
     }
     const pages = [];
     const deadline = Date.now() + 90000;
-    let characters = 0;
+    let characters = 0, imageBytes = 0;
     for (let i = 1; i <= pageCount; i++) {
       const page = await pdf.getPage(i);
       try {
         const { items } = await page.getTextContent();
         let line = items.map(item => (item.str || '') + (item.hasEOL ? '\n' : '')).join('');
         if (useOcr && !line.trim()) line = await readScan(pdfPath, i, deadline);
+        if (typeof line !== 'string') {
+          imageBytes += line.data.length;
+          if (imageBytes > 12 * 1024 * 1024) throw new Error('Document too large. Split the PDF first.');
+          pages.push(line);
+          continue;
+        }
+        line = line.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').trim();
         characters += line.length;
         if (characters > 1500000) throw new Error('PDF contains too much text. Split the document first.');
         pages.push(line);
@@ -43,9 +50,7 @@ async function extractTextFromPdf(pdfPath, maxPages = MAX_PAGES, useOcr = false)
         page.cleanup();
       }
     }
-    // Some shaped fonts include control codes that are invalid in Word XML.
-    const text = pages.join('\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').trim();
-    return { text, pageCount, hasText: text.length > 0 };
+    return { pages, pageCount, characters };
   } finally {
     await task.destroy();
   }
@@ -54,16 +59,21 @@ async function extractTextFromPdf(pdfPath, maxPages = MAX_PAGES, useOcr = false)
 /**
  * Generate DOCX from extracted text
  */
-async function generateDocx(textContent) {
+async function generateDocx(pages) {
   try {
-    // Split text into paragraphs
-    const paragraphs = textContent
-      .split('\n')
-      .filter(line => line.trim().length > 0)
-      .map(line => new Paragraph({
-        children: [new TextRun(line)],
-        spacing: { after: 200 }
-      }));
+    const paragraphs = pages.flatMap(page => {
+      if (typeof page === 'string') {
+        return page.split('\n').filter(line => line.trim()).map(line => new Paragraph({
+          children: [new TextRun(line)], spacing: { after: 200 }
+        }));
+      }
+      return [
+        new Paragraph({ text: 'Page ' + page.page + ' — image only (no editable text detected)', keepNext: true }),
+        new Paragraph({ children: [new ImageRun({
+          type: 'jpg', data: page.data, transformation: page.transformation
+        })] })
+      ];
+    });
 
     // Create document
     const doc = new Document({
@@ -113,17 +123,16 @@ export async function convertPdfToDocx(inputPath, outputPath, options = {}) {
     }
 
     // Extract text from PDF
-    const { text, pageCount, hasText } = await extractTextFromPdf(inputPath, maxPages, true);
+    const { pages, pageCount, characters } = await extractTextFromPdf(inputPath, maxPages, true);
 
-    // Check if PDF has extractable text
-    if (!hasText) {
+    if (!pages.some(Boolean)) {
       throw new Error('No readable text in scanned or blank PDF.');
     }
 
-    logger.info(`Extracted ${text.length} characters from ${pageCount} pages`);
+    logger.info(`Extracted ${characters} characters from ${pageCount} pages`);
 
     // Generate DOCX
-    const docxBuffer = await generateDocx(text);
+    const docxBuffer = await generateDocx(pages);
 
     // Write to output file
     await fs.writeFile(outputPath, docxBuffer);
@@ -141,7 +150,7 @@ export async function convertPdfToDocx(inputPath, outputPath, options = {}) {
       pageCount,
       limitations: [
         'Complex layouts and formatting may not be preserved',
-        'Images and graphics are not included',
+        'Pages without recognized text may be image-only',
         'Tables may require manual adjustment',
         'Font styles are simplified'
       ]
@@ -192,8 +201,8 @@ export async function validatePdfFile(filePath) {
  */
 export async function isPdfScanned(filePath) {
   try {
-    const { text } = await extractTextFromPdf(filePath);
-    const hasMinimalText = text.trim().length < 100; // Less than 100 chars = likely scanned
+    const { characters } = await extractTextFromPdf(filePath);
+    const hasMinimalText = characters < 100; // Less than 100 chars = likely scanned
     return hasMinimalText;
   } catch {
     return true; // If we can't extract, assume scanned
@@ -210,7 +219,7 @@ export function getConversionLimitations() {
     limitations: [
       'Check OCR results for errors on scanned pages (English, Bengali, Hindi)',
       'Complex layouts and multi-column formatting may not be preserved',
-      'Images, charts, and graphics are not extracted',
+      'Pages without recognized text are included as images. Other graphics may be omitted',
       'Tables may lose formatting and require manual adjustment',
       'Font styles are simplified to standard fonts',
       'Headers, footers, and page numbers may not be preserved',
