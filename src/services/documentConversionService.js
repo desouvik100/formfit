@@ -188,7 +188,7 @@ async function processConversionJob(jobId, options = {}) {
           // Keep internal paths and converter diagnostics out of public job responses.
           errorMessage: error.message === 'OCR busy' ? 'Scan reader is busy. Try again shortly.'
             : error.message === 'OCR unavailable' ? 'Could not process the scan. Try another PDF or retry later.'
-            : /scanned|image-based/i.test(error.message) ? 'No readable text on a scanned page. Try a clearer scan or remove blank pages.'
+            : /scanned|image-based/i.test(error.message) ? 'This PDF appears blank. Check the original file and try again.'
             : /password|encrypted/i.test(error.message) ? 'Unlock the document before converting.'
             : /too large|too many|too much|smaller/i.test(error.message) ? 'Document too large. Try a smaller file.'
             : /timed out/i.test(error.message) ? 'Conversion timed out. Try a smaller file.'

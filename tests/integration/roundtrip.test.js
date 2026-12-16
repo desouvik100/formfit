@@ -107,3 +107,30 @@ test('image-only and mixed PDFs produce editable Word text in page order', async
     await fs.rm(dir, { recursive: true, force: true });
   }
 }, 45000);
+
+test('retains unreadable pages as images alone and between readable pages', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scan-fallback-'));
+  try {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([400, 600]).drawRectangle({ x: 30, y: 70, width: 300, height: 300 });
+    for (const mixed of [false, true]) {
+      if (mixed) {
+        pdf.insertPage(0).drawText('Start here', { x: 30, y: 600 });
+        pdf.addPage();
+        pdf.addPage().drawText('End here', { x: 30, y: 600 });
+      }
+      const src = path.join(dir, 'input.pdf');
+      const file = path.join(dir, 'result.docx');
+      await fs.writeFile(src, await pdf.save());
+      await convertPdfToDocx(src, file);
+      const zip = new StreamZip.async({ file });
+      try {
+        const xml = (await zip.entryData('word/document.xml')).toString();
+        expect(xml).toMatch(mixed ? /Start here.*Page 2 .*image only.*w:drawing.*End here/s : /Page 1 .*image only.*w:drawing/s);
+        const media = Object.keys(await zip.entries()).filter(name => name.startsWith('word/media/') && !name.endsWith('/'));
+        expect(media).toHaveLength(1);
+        expect((await zip.entryData(media[0])).subarray(0, 2).toString('hex')).toBe('ffd8');
+      } finally { await zip.close(); }
+    }
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+}, 45000);
