@@ -20,6 +20,7 @@ import fs from 'fs';
  * Upload PDF and start conversion to DOCX
  */
 export async function convertPdfToDocx(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
     if (!req.file) {
       return formatError(res, 400, 'No file uploaded', 'NO_FILE_PROVIDED');
@@ -48,6 +49,7 @@ export async function convertPdfToDocx(req, res) {
  * Upload DOCX and start conversion to PDF
  */
 export async function convertDocxToPdf(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
     if (!req.file) {
       return formatError(res, 400, 'No file uploaded', 'NO_FILE_PROVIDED');
@@ -75,6 +77,7 @@ export async function convertDocxToPdf(req, res) {
  * Get conversion job status
  */
 export async function getJob(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
     const { jobId } = req.params;
 
@@ -105,6 +108,7 @@ export async function getJob(req, res) {
  * Download converted document
  */
 export async function downloadConvertedFile(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
     const { jobId } = req.params;
 
@@ -124,16 +128,17 @@ export async function downloadConvertedFile(req, res) {
       return formatError(res, 404, 'Converted file not found or has been deleted', 'FILE_NOT_FOUND');
     }
 
-    // Set headers for file download
     res.setHeader('Content-Type', fileInfo.mimeType);
     res.setHeader('Content-Disposition', `attachment; filename="${fileInfo.fileName}"`);
     res.setHeader('Content-Length', fileInfo.sizeBytes);
 
     // Stream file to response
     const fileStream = fs.createReadStream(fileInfo.filePath);
+    res.once('close', () => fileStream.destroy());
     
     fileStream.on('error', (error) => {
-      logger.error('File stream error:', error);
+      logger.error('File stream error');
+      if (res.headersSent) return res.destroy();
       if (!res.headersSent) {
         return formatError(res, 500, 'Failed to download file', 'DOWNLOAD_ERROR');
       }

@@ -132,6 +132,8 @@ export const readZipArchive = (zipBytes) => {
     throw createZipError('ZIP_CORRUPTED', 'Archive directory table is truncated or corrupted.');
   }
 
+  if (totalEntries > 4096) throw createZipError('ZIP_TOO_LARGE', 'Too many files to preview.');
+  let remaining = 32 * 1024 * 1024;
   const entries = new Map();
   let ptr = cdOffset;
 
@@ -150,6 +152,7 @@ export const readZipArchive = (zipBytes) => {
 
     const flags = readUint16LE(zipBytes, ptr + 8);
     const method = readUint16LE(zipBytes, ptr + 10);
+    const checksum = readUint32LE(zipBytes, ptr + 16);
     const compressedSize = readUint32LE(zipBytes, ptr + 20);
     const uncompressedSize = readUint32LE(zipBytes, ptr + 24);
     const nameLen = readUint16LE(zipBytes, ptr + 28);
@@ -195,12 +198,25 @@ export const readZipArchive = (zipBytes) => {
         throw createZipError('ZIP_CORRUPTED', `Truncated file data for "${normalizedName}".`);
       }
 
+      if (uncompressedSize > remaining || uncompressedSize > 16 * 1024 * 1024) {
+        throw createZipError('ZIP_TOO_LARGE', 'Document too large to preview on this device.');
+      }
       const slice = zipBytes.subarray(dataStart, dataEnd);
       if (method === 0) {
         cachedBytes = slice;
       } else if (method === 8) {
         try {
-          cachedBytes = pako.inflateRaw(slice);
+          // Enforce the declared size during inflation, even for inconsistent headers.
+          const output = new Uint8Array(uncompressedSize);
+          const inflater = new pako.Inflate({ raw: true, chunkSize: 65536 });
+          let written = 0;
+          inflater.onData = chunk => {
+            output.set(chunk, written);
+            written += chunk.length;
+          };
+          inflater.push(slice, true);
+          if (inflater.err || !inflater.ended || written !== uncompressedSize) throw new Error('Invalid length');
+          cachedBytes = output;
         } catch {
           throw createZipError('ZIP_CORRUPTED', `Failed to decompress "${normalizedName}".`);
         }
@@ -210,6 +226,11 @@ export const readZipArchive = (zipBytes) => {
           `Unsupported compression method (${method}) in "${normalizedName}".`
         );
       }
+      if (cachedBytes.length !== uncompressedSize || crc32(cachedBytes) !== checksum) {
+        cachedBytes = null;
+        throw createZipError('ZIP_CORRUPTED', 'Document integrity check failed.');
+      }
+      remaining -= uncompressedSize;
       return cachedBytes;
     };
 

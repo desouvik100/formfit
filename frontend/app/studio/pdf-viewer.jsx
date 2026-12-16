@@ -108,6 +108,7 @@ const buildPdfViewerHtml = (isDark) => {
   return `<!DOCTYPE html>
 <html>
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
   <style>
@@ -208,7 +209,9 @@ const buildPdfViewerHtml = (isDark) => {
           var fitScale = availWidth / baseVp.width;
           var cssScale = fitScale * currentZoom;
           var dpr = Math.min(window.devicePixelRatio || 2, 2.25);
-          var renderVp = page.getViewport({ scale: cssScale * dpr });
+          var renderScale = Math.min(cssScale * dpr, Math.sqrt(4000000 / (baseVp.width * baseVp.height)),
+            8192 / Math.max(baseVp.width, baseVp.height));
+          var renderVp = page.getViewport({ scale: renderScale });
           var cssWidth = Math.round(baseVp.width * cssScale);
           var cssHeight = Math.round(baseVp.height * cssScale);
 
@@ -222,6 +225,7 @@ const buildPdfViewerHtml = (isDark) => {
           ctx.fillRect(0, 0, canvas.width, canvas.height);
 
           await page.render({ canvasContext: ctx, viewport: renderVp }).promise;
+          page.cleanup();
           if (gen === renderGeneration) {
             renderedSet.add(pageNum);
           }
@@ -267,7 +271,13 @@ const buildPdfViewerHtml = (isDark) => {
               var num = parseInt(ent.target.dataset.page, 10);
               post({ type: 'visible_page', page: num });
               renderPage(num, activeGen);
-              if (num + 1 <= numPages) renderPage(num + 1, activeGen);
+            } else {
+              // Retain the CSS dimensions so scrolling stays stable.
+              var old = Number(ent.target.dataset.page);
+              if (renderedSet.delete(old)) {
+                var surface = ent.target.querySelector('canvas');
+                surface.width = surface.height = 1;
+              }
             }
           }
         }, { rootMargin: '700px 0px' });
@@ -292,7 +302,7 @@ const buildPdfViewerHtml = (isDark) => {
           var bytes = base64ToUint8(full);
           full = null;
 
-          var loadingTask = globalThis.pdfjsLib.getDocument({ data: bytes });
+          var loadingTask = globalThis.pdfjsLib.getDocument({ data: bytes, isEvalSupported: false });
           pdfDoc = await loadingTask.promise;
           document.getElementById('status').style.display = 'none';
           setupPages(pdfDoc.numPages);
@@ -390,6 +400,13 @@ export default function DocumentViewerScreen() {
       : extractFileNameFromUri(fileUri, 'Document');
 
   const [docType, setDocType] = useState('loading'); // 'loading' | 'pdf' | 'docx' | 'error'
+  useEffect(() => {
+    // Older versions left rendered document text in the app cache.
+    for (const dark of [true, false]) {
+      FileSystem.deleteAsync(getDocxViewerCacheFile(dark), { idempotent: true }).catch(() => {});
+    }
+  }, []);
+  const [docxHtml, setDocxHtml] = useState(null);
   const [viewerHtmlUri, setViewerHtmlUri] = useState(null);
   const [meta, setMeta] = useState({ sizeFormatted: '', pageCount: 1 });
   const [docxNotice, setDocxNotice] = useState('');
@@ -422,6 +439,8 @@ export default function DocumentViewerScreen() {
       }
 
       setDocType('loading');
+      setDocxHtml(null);
+      setViewerHtmlUri(null);
       setRendering(true);
       setErrorInfo(null);
       setDocxNotice('');
@@ -436,6 +455,10 @@ export default function DocumentViewerScreen() {
           : fileName.toLowerCase().endsWith('.doc')
           ? '.doc'
           : '';
+        const info = await FileSystem.getInfoAsync(fileUri).catch(() => null);
+        if (info?.size > MAX_LOCAL_PDF_BYTES) {
+          throw { title: 'Document too large', message: 'Preview supports files up to 25 MB. Try a smaller document.', icon: 'resize-outline' };
+        }
         const bytes = await readFileAsUint8Array(fileUri, expectedExt);
 
         if (!active) return;
@@ -467,14 +490,9 @@ export default function DocumentViewerScreen() {
           const parsed = parseDocxToHtml(bytes, { isDark });
           if (!active) return;
 
-          const docxFileUri = getDocxViewerCacheFile(isDark);
-          await FileSystem.writeAsStringAsync(docxFileUri, parsed.html, {
-            encoding: FileSystem.EncodingType.UTF8,
-          });
-          if (!active) return;
-
+          setDocxHtml(parsed.html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">`));
           setDocxNotice(parsed.hasUnsupportedFeatures ? parsed.noticeMessage : '');
-          setViewerHtmlUri(`${docxFileUri}?t=${Date.now()}`);
+
           setRendering(false);
           return;
         }
@@ -490,7 +508,7 @@ export default function DocumentViewerScreen() {
         }
 
         setDocType('pdf');
-        const inspected = await inspectPdfDocument(fileUri);
+        const inspected = await inspectPdfDocument(fileUri, { bytes });
         if (!active) return;
 
         setMeta({
@@ -560,6 +578,7 @@ export default function DocumentViewerScreen() {
         viewerReadyRef.current = true;
         streamPdfIntoWebView();
       } else if (msg.type === 'loaded') {
+        pdfBase64Ref.current = '';
         setTotalPages(msg.numPages || meta?.pageCount || 1);
         setRendering(false);
         setErrorInfo(null);
@@ -760,19 +779,21 @@ export default function DocumentViewerScreen() {
               )}
             </View>
           </View>
-        ) : viewerHtmlUri ? (
+        ) : viewerHtmlUri || docxHtml ? (
           <View style={styles.webViewWrap}>
             <WebView
               ref={webViewRef}
-              source={{ uri: viewerHtmlUri }}
+              key={docType}
+              source={docxHtml ? { html: docxHtml } : { uri: viewerHtmlUri }}
+              onShouldStartLoadWithRequest={({ url }) => url === 'about:blank' || (!docxHtml && url === viewerHtmlUri)}
               style={styles.webView}
               originWhitelist={['*']}
-              javaScriptEnabled
-              domStorageEnabled
-              allowFileAccess
-              allowFileAccessFromFileURLs
-              allowUniversalAccessFromFileURLs
-              mixedContentMode="always"
+              javaScriptEnabled={!docxHtml}
+              domStorageEnabled={false}
+              allowFileAccess={!docxHtml}
+              allowFileAccessFromFileURLs={false}
+              allowUniversalAccessFromFileURLs={false}
+              mixedContentMode="never"
               scalesPageToFit
               builtInZoomControls
               displayZoomControls={false}

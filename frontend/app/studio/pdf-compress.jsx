@@ -32,8 +32,8 @@ import { radius, spacing } from '../../src/theme';
 
 const LEVELS = [
   { id: 'lossless', label: 'Keep sharp text', scale: null, quality: null, desc: 'Clean PDF structure without re-rasterizing' },
-  { id: 'balanced', label: 'Balanced size', scale: 1.35, quality: 0.72, desc: 'Great for scanned forms & photos' },
-  { id: 'small', label: 'Smallest file', scale: 1.0, quality: 0.52, desc: 'Maximum size reduction on device' },
+  { id: 'balanced', label: 'Balanced size', scale: 1.35, quality: 0.72, desc: 'Scans and photos. Text becomes an image and cannot be searched.' },
+  { id: 'small', label: 'Smallest file', scale: 1.0, quality: 0.52, desc: 'Lower quality. Text becomes an image and cannot be searched.' },
 ];
 
 const getCacheFile = () => `${FileSystem.cacheDirectory}ds_pdf_compress_renderer_v1.html`;
@@ -41,6 +41,7 @@ const getCacheFile = () => `${FileSystem.cacheDirectory}ds_pdf_compress_renderer
 const buildCompressHtml = () => `<!DOCTYPE html>
 <html>
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:" />
   <meta charset="utf-8" />
   <script>${PDFJS_WORKER_SCRIPT}</script>
   <script>${PDFJS_LIB_SCRIPT}</script>
@@ -70,7 +71,8 @@ const buildCompressHtml = () => `<!DOCTYPE html>
           var bytes = b64ToUint8(full);
           full = null;
 
-          var pdfDoc = await globalThis.pdfjsLib.getDocument({ data: bytes }).promise;
+          var pdfDoc = await globalThis.pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise;
+          var encodedChars = 0;
           var canvas = document.createElement('canvas');
           var ctx = canvas.getContext('2d');
 
@@ -78,6 +80,9 @@ const buildCompressHtml = () => `<!DOCTYPE html>
             var page = await pdfDoc.getPage(p);
             var origVp = page.getViewport({ scale: 1 });
             var vp = page.getViewport({ scale: scale || 1.25 });
+            if (!(vp.width > 0 && vp.height > 0) || vp.width * vp.height > 8000000 || Math.max(vp.width, vp.height) > 8192) {
+              throw new Error('Page too large to render safely. Try lower quality or a smaller page.');
+            }
             canvas.width = Math.max(1, Math.round(vp.width));
             canvas.height = Math.max(1, Math.round(vp.height));
             ctx.fillStyle = '#FFFFFF';
@@ -85,6 +90,11 @@ const buildCompressHtml = () => `<!DOCTYPE html>
             await page.render({ canvasContext: ctx, viewport: vp }).promise;
 
             var b64 = canvas.toDataURL('image/jpeg', quality || 0.72).split(',')[1] || '';
+            page.cleanup();
+            canvas.width = canvas.height = 1;
+            if (!b64) throw new Error('Page rendering failed. Try a lower quality.');
+            encodedChars += b64.length;
+            if (encodedChars > 24 * 1024 * 1024) throw new Error('Output too large. Select fewer pages or reduce quality.');
             var step = 140000;
             for (var o = 0; o < b64.length; o += step) {
               post({
@@ -107,6 +117,8 @@ const buildCompressHtml = () => `<!DOCTYPE html>
               ? 'This PDF is password-protected and cannot be compressed.'
               : (err && err.message ? err.message : 'PDF compression failed.'),
           });
+        } finally {
+          if (pdfDoc) await pdfDoc.destroy();
         }
       };
 
@@ -123,7 +135,7 @@ export default function PdfCompressScreen() {
   const { addRecentFile } = useStorage();
 
   const [selectedPdf, setSelectedPdf] = useState(null);
-  const [levelId, setLevelId] = useState('balanced');
+  const [levelId, setLevelId] = useState('lossless');
   const [htmlUri, setHtmlUri] = useState(null);
   const [isCompressing, setIsCompressing] = useState(false);
   const [progressText, setProgressText] = useState('');
@@ -135,6 +147,17 @@ export default function PdfCompressScreen() {
   const chunkMapRef = useRef(new Map());
   const framesRef = useRef([]);
 
+  const rendererStopped = () => {
+    readyRef.current = false;
+    pendingJobRef.current = null;
+    framesRef.current = [];
+    chunkMapRef.current.clear();
+    setIsCompressing(false);
+    setProgressText('');
+    setHtmlUri(null);
+    Alert.alert('PDF renderer stopped', 'Reopen this tool and try a smaller file or lower quality.');
+  };
+
   useEffect(() => {
     (async () => {
       const target = getCacheFile();
@@ -142,7 +165,7 @@ export default function PdfCompressScreen() {
         encoding: FileSystem.EncodingType.UTF8,
       });
       setHtmlUri(`${target}?t=${Date.now()}`);
-    })();
+    })().catch(rendererStopped);
   }, []);
 
   useEffect(() => {
@@ -156,19 +179,18 @@ export default function PdfCompressScreen() {
     let active = true;
     (async () => {
       try {
-        const bytes = await readFileAsUint8Array(uri, '.pdf');
-        const meta = await inspectPdfDocument(uri);
+        const meta = await inspectPdfDocument(uri, { maxBytes: 25 * 1024 * 1024, strict: true });
         if (!active) return;
         setSelectedPdf({
           uri,
           name,
           pageCount: meta.pageCount || 1,
-          sizeBytes: bytes.length || meta.sizeBytes || 0,
-          sizeFormatted: formatFileSize(bytes.length || meta.sizeBytes || 0),
+          sizeBytes: meta.sizeBytes || 0,
+          sizeFormatted: formatFileSize(meta.sizeBytes || 0),
         });
         setResult(null);
       } catch (err) {
-        console.warn('Preload PDF compress failed:', err?.message);
+        if (active) Alert.alert('File error', err?.message || 'Select a valid PDF.');
       }
     })();
 
@@ -182,14 +204,13 @@ export default function PdfCompressScreen() {
       const files = await pickPdfFiles(false);
       if (!files || files.length === 0) return;
       const picked = files[0];
-      const bytes = await readFileAsUint8Array(picked.uri, '.pdf');
-      const meta = await inspectPdfDocument(picked.uri);
+      const meta = await inspectPdfDocument(picked.uri, { maxBytes: 25 * 1024 * 1024, strict: true });
       setSelectedPdf({
         uri: picked.uri,
         name: picked.name || 'Document.pdf',
         pageCount: meta.pageCount || 1,
-        sizeBytes: bytes.length || picked.size || 0,
-        sizeFormatted: formatFileSize(bytes.length || picked.size || 0),
+        sizeBytes: meta.sizeBytes || picked.sizeBytes || 0,
+        sizeFormatted: formatFileSize(meta.sizeBytes || picked.sizeBytes || 0),
       });
       setResult(null);
     } catch (err) {
@@ -199,6 +220,12 @@ export default function PdfCompressScreen() {
 
   const finishCompressedPdf = async (outBytes) => {
     try {
+      if (!outBytes?.length) throw new Error('No PDF was produced.');
+      if (selectedPdf.sizeBytes && outBytes.length >= selectedPdf.sizeBytes) {
+        Alert.alert('No size reduction', 'Your original is already as small or smaller. No duplicate was saved.');
+        return;
+      }
+      setProgressText('Saving compressed PDF…');
       const fileName = `docsahayak_compressed_${Date.now()}.pdf`;
       const destUri = `${FileSystem.documentDirectory}docsahayak_exports/${fileName}`;
       await FileSystem.makeDirectoryAsync(`${FileSystem.documentDirectory}docsahayak_exports/`, {
@@ -266,6 +293,9 @@ export default function PdfCompressScreen() {
           });
         }
       } else if (msg.type === 'done') {
+        if (!msg.total || framesRef.current.length !== msg.total || chunkMapRef.current.size) {
+          throw new Error('Incomplete PDF. Try a smaller batch.');
+        }
         setProgressText('Rebuilding compact PDF...');
         const frames = framesRef.current.slice().sort((a, b) => a.page - b.page);
         framesRef.current = [];
@@ -278,11 +308,11 @@ export default function PdfCompressScreen() {
         const savedBytes = await newDoc.save({ useObjectStreams: true });
         await finishCompressedPdf(savedBytes);
       } else if (msg.type === 'error') {
-        setIsCompressing(false);
-        setProgressText('');
-        Alert.alert('Compression failed', msg.message || 'Unable to compress this PDF.');
+        throw new Error(msg.message || 'Unable to compress this PDF.');
       }
     } catch (err) {
+      framesRef.current = [];
+      chunkMapRef.current.clear();
       setIsCompressing(false);
       setProgressText('');
       Alert.alert('Compression error', err?.message || 'Unexpected error.');
@@ -311,6 +341,10 @@ export default function PdfCompressScreen() {
       return;
     }
 
+    if (levelId !== 'lossless' && !htmlUri) {
+      Alert.alert('Renderer unavailable', 'Reopen this tool or select Keep sharp text.');
+      return;
+    }
     const level = LEVELS.find((l) => l.id === levelId) || LEVELS[1];
 
     try {
@@ -320,6 +354,7 @@ export default function PdfCompressScreen() {
 
       const bytes = await readFileAsUint8Array(selectedPdf.uri, '.pdf');
 
+      if (bytes.length > 25 * 1024 * 1024) throw new Error('Select a PDF up to 25 MB.');
       if (level.id === 'lossless') {
         setProgressText('Optimizing PDF objects...');
         const loaded = await PDFDocument.load(bytes, { ignoreEncryption: false });
@@ -343,6 +378,8 @@ export default function PdfCompressScreen() {
         pendingJobRef.current = job;
       }
     } catch (err) {
+      framesRef.current = [];
+      chunkMapRef.current.clear();
       setIsCompressing(false);
       setProgressText('');
       const msg = String(err?.message || '');
@@ -373,8 +410,10 @@ export default function PdfCompressScreen() {
             javaScriptEnabled
             domStorageEnabled
             allowFileAccess
-            allowFileAccessFromFileURLs
-            allowUniversalAccessFromFileURLs
+            allowFileAccessFromFileURLs={false}
+            allowUniversalAccessFromFileURLs={false}
+            onError={rendererStopped}
+            onRenderProcessGone={rendererStopped}
             onMessage={handleWebViewMessage}
           />
         </View>
@@ -413,7 +452,7 @@ export default function PdfCompressScreen() {
                     {selectedPdf.pageCount} {selectedPdf.pageCount === 1 ? 'page' : 'pages'} · {selectedPdf.sizeFormatted}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={handlePickPdf}>
+                <TouchableOpacity disabled={isCompressing} onPress={handlePickPdf}>
                   <Text style={[styles.changeLink, { color: theme.primary }]}>Change</Text>
                 </TouchableOpacity>
               </View>
@@ -427,7 +466,7 @@ export default function PdfCompressScreen() {
                   return (
                     <TouchableOpacity
                       key={lvl.id}
-                      onPress={() => setLevelId(lvl.id)}
+                      disabled={isCompressing} onPress={() => setLevelId(lvl.id)}
                       style={[
                         styles.levelOption,
                         {

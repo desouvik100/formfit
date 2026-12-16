@@ -38,8 +38,11 @@ export default function ConversionProgress({ progress, theme }) {
     }
   };
 
+  const steps = ['connecting', 'uploading', 'processing', 'downloading', 'checking', 'saving'];
+  const stage = ['uploaded', 'pending'].includes(progress.stage) ? 'processing' : progress.stage;
+  const current = steps.indexOf(stage);
   return (
-    <View style={[styles.container, { backgroundColor: theme.surfaceSubtle }]}>
+    <View accessibilityLiveRegion="polite" style={[styles.container, { backgroundColor: theme.surfaceSubtle }]}>
       <View style={styles.iconContainer}>
         {progress.stage !== 'complete' ? (
           <ActivityIndicator size="large" color={getColor()} />
@@ -48,6 +51,14 @@ export default function ConversionProgress({ progress, theme }) {
         )}
       </View>
 
+      {current >= 0 && (
+        <View style={{ flexDirection: 'row', gap: 5, width: '100%', marginBottom: 14 }}>
+          {steps.map((step, index) => (
+            <View key={step} style={{ flex: 1, height: 4, borderRadius: 2,
+              backgroundColor: theme.primary, opacity: index <= current ? 1 : 0.15 }} />
+          ))}
+        </View>
+      )}
       <Text style={[styles.stage, { color: theme.text }]}>
         {progress.stage.charAt(0).toUpperCase() + progress.stage.slice(1)}
       </Text>
@@ -60,7 +71,7 @@ export default function ConversionProgress({ progress, theme }) {
 
       {progress.stage === 'processing' && (
         <Text style={[styles.hint, { color: theme.textSecondary }]}>
-          ⏱️ Large documents may take 10-30 seconds
+          Large files may take longer. Keep this screen open.
         </Text>
       )}
     </View>

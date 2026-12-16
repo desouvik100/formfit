@@ -129,7 +129,7 @@ export default function PdfToDocxScreen() {
         },
       });
 
-      setConversionProgress(null);
+      setConversionProgress({ stage: 'saving', message: 'Saving to My files…' });
 
       const entry = await addRecentFile({
         fileName: result.fileName,
@@ -140,10 +140,13 @@ export default function PdfToDocxScreen() {
         format: 'docx',
       });
 
+      setConversionProgress(null);
       setConversionResult({ ...result, ...entry });
       Alert.alert(
           locationLabel(entry),
-          `Converted to Word (.docx) in ${Math.max(1, Math.round((result.conversionTimeMs || 1000) / 1000))}s.`,
+          entry.downloadStatus === 'failed'
+            ? 'Your file is in My files. Free up space and retry the download there.'
+            : result.fileName + ' · ' + result.sizeFormatted,
           [
             { text: 'View in My Files', onPress: () => router.push('/(tabs)/files') },
             { text: 'Done', style: 'cancel' },

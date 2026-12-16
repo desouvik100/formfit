@@ -136,7 +136,18 @@ const sanitizeForPdfWinAnsi = (text = '') =>
 async function extractDocxBlocks(inputPath) {
   const zip = new StreamZip.async({ file: inputPath });
   try {
-    const docBuffer = await zip.entryData('word/document.xml');
+    const entry = await zip.entry('word/document.xml');
+    const limit = 8 * 1024 * 1024;
+    if (!entry || entry.size > limit) throw new Error('Conversion requires a smaller, valid Word document.');
+    const stream = await zip.stream(entry);
+    const chunks = [];
+    let length = 0;
+    for await (const chunk of stream) {
+      length += chunk.length;
+      if (length > limit) throw new Error('Conversion requires a smaller Word document.');
+      chunks.push(chunk);
+    }
+    const docBuffer = Buffer.concat(chunks);
     const xml = docBuffer.toString('utf8');
 
     const blocks = [];

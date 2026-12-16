@@ -27,11 +27,15 @@ async function extractTextFromPdf(pdfPath, maxPages = MAX_PAGES) {
       throw new Error(`PDF has too many pages (${pageCount}). Maximum supported: ${maxPages} pages.`);
     }
     const pages = [];
+    let characters = 0;
     for (let i = 1; i <= pageCount; i++) {
       const page = await pdf.getPage(i);
       try {
         const { items } = await page.getTextContent();
-        pages.push(items.map(item => (item.str || '') + (item.hasEOL ? '\n' : '')).join(''));
+        const line = items.map(item => (item.str || '') + (item.hasEOL ? '\n' : '')).join('');
+        characters += line.length;
+        if (characters > 1500000) throw new Error('PDF contains too much text. Split the document first.');
+        pages.push(line);
       } finally {
         page.cleanup();
       }

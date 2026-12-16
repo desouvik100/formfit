@@ -29,7 +29,14 @@ export async function createConversionJob(file, conversionType, maxSizeBytes) {
     const ready = new Promise(resolve => { start = resolve; });
     conversions.enqueue(async () => {
       const options = await ready;
-      if (options) await processConversionJob(jobId, options);
+      if (!options) return;
+      try {
+        await processConversionJob(jobId, options);
+      } finally {
+        // The source is no longer needed once conversion ends, including failures.
+        const cleanup = await deleteJobFiles(file.path, null);
+        if (!cleanup.inputDeleted) logger.warn('Source cleanup deferred to scheduled cleanup');
+      }
     }).catch(error => logger.error('Background conversion failed', error));
     reserved = true;
     // Determine expected file type and output extension
@@ -178,7 +185,12 @@ async function processConversionJob(jobId, options = {}) {
       if (job) {
         const updates = {
           status: 'failed',
-          errorMessage: error.message,
+          // Keep internal paths and converter diagnostics out of public job responses.
+          errorMessage: /scanned|image-based/i.test(error.message) ? 'This PDF needs OCR before conversion.'
+            : /password|encrypted/i.test(error.message) ? 'Unlock the document before converting.'
+            : /too large|too many|too much|smaller/i.test(error.message) ? 'Document too large. Try a smaller file.'
+            : /timed out/i.test(error.message) ? 'Conversion timed out. Try a smaller file.'
+            : 'Conversion failed. Check the document format and try again.',
           errorCode: error.code || 'CONVERSION_ERROR',
           completedAt: new Date()
         };
@@ -210,6 +222,8 @@ export async function getJobStatus(jobId) {
 
   // Calculate expiration time (1 hour from creation)
   const expiresAt = new Date(job.createdAt.getTime() + 3600000);
+
+  if (Date.now() >= expiresAt.getTime()) return null;
 
   const response = {
     jobId: job.jobId,
@@ -262,7 +276,7 @@ export async function getConversionFile(jobId) {
     return {
       status: job.status,
       message: job.status === 'failed' 
-        ? `Conversion failed: ${job.errorMessage}`
+        ? 'Conversion failed.'
         : 'Conversion is still in progress. Please wait.'
     };
   }
@@ -271,7 +285,7 @@ export async function getConversionFile(jobId) {
   const age = Date.now() - job.createdAt.getTime();
   const maxAge = 3600000; // 1 hour
   
-  if (age > maxAge) {
+  if (age >= maxAge) {
     return {
       status: 'expired',
       message: 'Download link has expired. Converted files are available for 1 hour.'

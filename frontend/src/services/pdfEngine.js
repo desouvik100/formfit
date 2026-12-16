@@ -143,9 +143,12 @@ export const convertImagesToPdf = async ({
   const pageHeight = isLandscape ? baseWidthMm : baseHeightMm;
 
   const processedImages = [];
+  let embeddedChars = 0;
   for (let i = 0; i < images.length; i++) {
     if (onProgress) onProgress(i + 1, images.length);
     const dataUri = await prepareImageDataUri(images[i], compressQuality);
+    embeddedChars += dataUri.length;
+    if (embeddedChars > 24 * 1024 * 1024) throw new Error('Photos too large for one PDF. Use fewer photos or lower the quality.');
     processedImages.push(dataUri);
   }
 
@@ -329,12 +332,18 @@ export const mergePdfDocuments = async (pdfUris = []) => {
     throw new Error('Please select at least 2 PDF files to merge.');
   }
 
+  let totalBytes = 0;
+  for (const input of pdfUris) {
+    const info = await FileSystem.getInfoAsync(typeof input === 'string' ? input : input.uri);
+    totalBytes += info.size || 0;
+    if (totalBytes > 50 * 1024 * 1024) throw new Error('Merge up to 50 MB at once. Select fewer files.');
+  }
   const mergedDoc = await PDFDocument.create();
 
   for (let i = 0; i < pdfUris.length; i++) {
     const uri = typeof pdfUris[i] === 'string' ? pdfUris[i] : pdfUris[i].uri;
     const fileData = await readFileBytesOrBase64(uri);
-    const sourcePdf = await PDFDocument.load(fileData, { ignoreEncryption: true });
+    const sourcePdf = await PDFDocument.load(fileData, { ignoreEncryption: false });
     const copiedPages = await mergedDoc.copyPages(sourcePdf, sourcePdf.getPageIndices());
     copiedPages.forEach((page) => mergedDoc.addPage(page));
   }
@@ -366,7 +375,7 @@ export const splitPdfDocument = async ({ pdfUri, pageIndices = [] }) => {
   }
 
   const fileData = await readFileBytesOrBase64(pdfUri);
-  const sourcePdf = await PDFDocument.load(fileData, { ignoreEncryption: true });
+  const sourcePdf = await PDFDocument.load(fileData, { ignoreEncryption: false });
   const totalPages = sourcePdf.getPageCount();
 
   if (pageIndices.length === 0) {
@@ -414,10 +423,14 @@ const detectPaperFormat = (widthMm, heightMm) => {
 /**
  * Inspect PDF document (page count, page size, per-page breakdown, metadata, disk size)
  */
-export const inspectPdfDocument = async (pdfUri) => {
+export const inspectPdfDocument = async (pdfUri, { maxBytes, bytes, strict = false } = {}) => {
+  if (maxBytes) {
+    const info = await FileSystem.getInfoAsync(pdfUri);
+    if (info.size > maxBytes) throw new Error('Select a PDF up to ' + (maxBytes / 1048576) + ' MB or split it first.');
+  }
   try {
-    const fileData = await readFileBytesOrBase64(pdfUri);
-    const doc = await PDFDocument.load(fileData, { ignoreEncryption: true });
+    const fileData = bytes || await readFileBytesOrBase64(pdfUri);
+    const doc = await PDFDocument.load(fileData, { ignoreEncryption: !strict });
     const count = doc.getPageCount();
 
     const pages = [];
@@ -472,7 +485,7 @@ export const inspectPdfDocument = async (pdfUri) => {
       sizeFormatted: formatFileSize(sizeBytes),
     };
   } catch (error) {
-    console.warn('Could not inspect PDF:', error);
+    if (strict) throw new Error('Cannot open this PDF. Check that it is valid and unlocked.');
     return {
       pageCount: 1,
       pageSizeLabel: 'PDF Document',

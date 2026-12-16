@@ -37,16 +37,14 @@ export default function PdfMergeScreen() {
     try {
       const selected = await pickPdfFiles(true);
       if (selected && selected.length > 0) {
-        // Inspect each for page count
-        const detailed = await Promise.all(
-          selected.map(async (f) => {
-            const info = await inspectPdfDocument(f.uri);
-            return {
-              ...f,
-              pageCount: info.pageCount,
-            };
-          })
-        );
+        const total = [...pdfFiles, ...selected].reduce((sum, f) => sum + (f.sizeBytes || 0), 0);
+        if (total > 50 * 1024 * 1024) throw new Error('Merge up to 50 MB at once. Select fewer files.');
+        // Inspect one source at a time to avoid simultaneous full-file reads.
+        const detailed = [];
+        for (const f of selected) {
+          const info = await inspectPdfDocument(f.uri, { strict: true, maxBytes: 50 * 1024 * 1024 });
+          detailed.push({ ...f, pageCount: info.pageCount, sizeBytes: info.sizeBytes || f.sizeBytes });
+        }
         setPdfFiles((prev) => [...prev, ...detailed]);
         setMergedResult(null);
       }

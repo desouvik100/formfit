@@ -1,3 +1,4 @@
+import { jobPath, downloadConverted } from './convertedFile';
 import { verifyWithRetry } from './purchaseRecovery';
 import { usableEntitlement } from '../utils/entitlements';
 /**
@@ -12,7 +13,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { BACKEND_URL, API_ENDPOINTS } from '../config/api';
 import { checkBackendConnection, initializeApp } from './backendService';
 import { getCachedConfig, fetchAndCacheConfig, getDefaultConfig } from './configService';
-import { ensureDirectoryExists, uint8ToBase64, stageReadableFileForUpload } from '../utils/fileUtils';
+import { stageReadableFileForUpload } from '../utils/fileUtils';
 
 export { BACKEND_URL, API_ENDPOINTS, checkBackendConnection, initializeApp, getCachedConfig, fetchAndCacheConfig };
 
@@ -196,13 +197,12 @@ const uploadDocumentMultipart = async ({
   const lowerName = (fileName || '').toLowerCase();
   const extMatch = lowerName.match(/\.(pdf|docx|doc)$/);
   const ext = extMatch ? `.${extMatch[1]}` : defaultExt;
-  const safeFileName = (fileName || `document${ext}`).replace(/[^\w.-]+/g, '_');
 
   let uploadUri = fileUri;
   let tempCopyUri = null;
 
   try {
-    const staged = await stageReadableFileForUpload(fileUri, ext);
+    const staged = await stageReadableFileForUpload(fileUri, ext, true);
     uploadUri = staged.uri;
     if (staged.isTemp) {
       tempCopyUri = staged.uri;
@@ -245,7 +245,7 @@ const uploadDocumentMultipart = async ({
       const formData = new FormData();
       formData.append('file', {
         uri: uploadUri,
-        name: safeFileName.toLowerCase().endsWith(ext) ? safeFileName : `${safeFileName}${ext}`,
+        name: 'document' + ext,
         type: mimeType,
       });
 
@@ -273,7 +273,7 @@ const uploadDocumentMultipart = async ({
     }
   } finally {
     if (tempCopyUri) {
-      FileSystem.deleteAsync(tempCopyUri, { idempotent: true }).catch(() => {});
+      await FileSystem.deleteAsync(tempCopyUri, { idempotent: true }).catch(() => {});
     }
   }
 };
@@ -314,7 +314,7 @@ export const convertPdfToDocxApi = async ({
     }
 
     jobId = uploadJson.data.jobId;
-    const statusUrl = uploadJson.data.statusUrl || `/api/v1/documents/jobs/${jobId}`;
+    const statusUrl = jobPath(jobId);
 
     // Notify upload complete
     if (onProgress) {
@@ -329,27 +329,10 @@ export const convertPdfToDocxApi = async ({
       onProgress({ stage: 'downloading', message: 'Downloading converted document...' });
     }
 
-    const downloadUrl = `${BACKEND_URL}${result.downloadUrl}`;
-
-    // Save to local storage
-    const exportDir = `${FileSystem.documentDirectory}docsahayak_exports/`;
-    await ensureDirectoryExists(exportDir);
-    const safeOutName = (result.outputFileName || `converted_${Date.now()}.docx`).replace(/[^\w.-]+/g, '_');
-    const localUri = `${exportDir}${safeOutName}`;
-
-    // Download directly to file
-    const downloadResult = await FileSystem.downloadAsync(downloadUrl, localUri);
-    if (downloadResult.status && downloadResult.status >= 400) {
-      throw new Error('Converted document could not be downloaded from server.');
-    }
-
-    if (onProgress) {
-      onProgress({ stage: 'complete', message: 'Conversion complete!' });
-    }
-
+    const saved = await downloadConverted(BACKEND_URL, jobId, result, 'docx', onProgress);
+    onProgress?.({ stage: 'complete', message: 'Conversion complete!' });
     return {
-      uri: downloadResult.uri,
-      fileName: result.outputFileName || safeOutName,
+      ...saved,
       sizeBytes: result.outputSizeBytes,
       sizeFormatted: result.outputSizeFormatted,
       conversionTimeMs: result.conversionTimeMs,
@@ -410,7 +393,7 @@ export const convertDocxToPdfApi = async ({
     }
 
     jobId = uploadJson.data.jobId;
-    const statusUrl = uploadJson.data.statusUrl || `/api/v1/documents/jobs/${jobId}`;
+    const statusUrl = jobPath(jobId);
 
     // Notify upload complete
     if (onProgress) {
@@ -425,27 +408,10 @@ export const convertDocxToPdfApi = async ({
       onProgress({ stage: 'downloading', message: 'Downloading converted PDF...' });
     }
 
-    const downloadUrl = `${BACKEND_URL}${result.downloadUrl}`;
-    
-    // Save to local storage
-    const exportDir = `${FileSystem.documentDirectory}docsahayak_exports/`;
-    await ensureDirectoryExists(exportDir);
-    const safeOutName = (result.outputFileName || `converted_${Date.now()}.pdf`).replace(/[^\w.-]+/g, '_');
-    const localUri = `${exportDir}${safeOutName}`;
-
-    // Download directly to file
-    const downloadResult = await FileSystem.downloadAsync(downloadUrl, localUri);
-    if (downloadResult.status && downloadResult.status >= 400) {
-      throw new Error('Converted document could not be downloaded from server.');
-    }
-
-    if (onProgress) {
-      onProgress({ stage: 'complete', message: 'Conversion complete!' });
-    }
-
+    const saved = await downloadConverted(BACKEND_URL, jobId, result, 'pdf', onProgress);
+    onProgress?.({ stage: 'complete', message: 'Conversion complete!' });
     return {
-      uri: downloadResult.uri,
-      fileName: result.outputFileName || safeOutName,
+      ...saved,
       sizeBytes: result.outputSizeBytes,
       sizeFormatted: result.outputSizeFormatted,
       conversionTimeMs: result.conversionTimeMs,
@@ -490,7 +456,7 @@ const pollConversionJob = async (jobId, statusUrl, onProgress = null) => {
       const { data } = statusJson;
 
       // Update progress
-      if (onProgress) {
+      if (onProgress && data.status !== 'completed') {
         onProgress({
           stage: data.status,
           message: getStatusMessage(data.status, attempts),
