@@ -147,7 +147,7 @@ export default function DocxToPdfScreen() {
         },
       });
 
-      setConversionProgress(null);
+      setConversionProgress({ stage: 'saving', message: 'Saving to My files…' });
 
       const entry = await addRecentFile({
         fileName: result.fileName,
@@ -158,10 +158,13 @@ export default function DocxToPdfScreen() {
         format: 'pdf',
       });
 
+      setConversionProgress(null);
       setConversionResult({ ...result, ...entry });
       Alert.alert(
           locationLabel(entry),
-          `Converted to PDF in ${Math.max(1, Math.round((result.conversionTimeMs || 1000) / 1000))}s.`,
+          entry.downloadStatus === 'failed'
+            ? 'Your file is in My files. Free up space and retry the download there.'
+            : result.fileName + ' · ' + result.sizeFormatted,
           [
             { text: 'View PDF', onPress: () => handleViewPdf(result) },
             { text: 'Done', style: 'cancel' },

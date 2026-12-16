@@ -48,6 +48,7 @@ if (System.getProperty("os.name").startsWith("Windows")) {
   });
   return withAppBuildGradle({
     ...config,
+    android: { ...config.android, allowBackup: false },
     plugins: config.plugins.map(plugin =>
       live && Array.isArray(plugin) && plugin[0] === 'react-native-google-mobile-ads'
         ? [plugin[0], { ...plugin[1], androidAppId: appId }] : plugin),

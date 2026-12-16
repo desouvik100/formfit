@@ -44,6 +44,7 @@ const getRendererCacheFile = () =>
 const buildRendererHtml = () => `<!DOCTYPE html>
 <html>
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:" />
   <meta charset="utf-8" />
   <script>${PDFJS_WORKER_SCRIPT}</script>
   <script>${PDFJS_LIB_SCRIPT}</script>
@@ -73,8 +74,9 @@ const buildRendererHtml = () => `<!DOCTYPE html>
           var bytes = b64ToUint8(full);
           full = null;
 
-          var pdfDoc = await globalThis.pdfjsLib.getDocument({ data: bytes }).promise;
+          var pdfDoc = await globalThis.pdfjsLib.getDocument({ data: bytes, isEvalSupported: false }).promise;
           var mime = format === 'png' ? 'image/png' : 'image/jpeg';
+          var encodedChars = 0;
           var canvas = document.createElement('canvas');
           var ctx = canvas.getContext('2d');
 
@@ -83,6 +85,9 @@ const buildRendererHtml = () => `<!DOCTYPE html>
             var pNum = validPages[i];
             var page = await pdfDoc.getPage(pNum);
             var vp = page.getViewport({ scale: scale || 2.0 });
+            if (!(vp.width > 0 && vp.height > 0) || vp.width * vp.height > 8000000 || Math.max(vp.width, vp.height) > 8192) {
+              throw new Error('Page too large to render safely. Try lower quality or a smaller page.');
+            }
             canvas.width = Math.max(1, Math.round(vp.width));
             canvas.height = Math.max(1, Math.round(vp.height));
             ctx.fillStyle = '#FFFFFF';
@@ -95,6 +100,11 @@ const buildRendererHtml = () => `<!DOCTYPE html>
             var rawB64 = dataUrl.split(',')[1] || '';
 
             // Send image base64 in safe 140KB chunks for large PNG/crisp exports
+            page.cleanup();
+            canvas.width = canvas.height = 1;
+            if (!rawB64) throw new Error('Page rendering failed. Try a lower quality.');
+            encodedChars += rawB64.length;
+            if (encodedChars > 24 * 1024 * 1024) throw new Error('Output too large. Select fewer pages or reduce quality.');
             var step = 140000;
             for (var o = 0; o < rawB64.length; o += step) {
               post({
@@ -116,6 +126,8 @@ const buildRendererHtml = () => `<!DOCTYPE html>
               ? 'This PDF is password-protected. Remove its password before converting pages.'
               : (err && err.message ? err.message : 'Unable to convert PDF pages.'),
           });
+        } finally {
+          if (pdfDoc) await pdfDoc.destroy();
         }
       };
 
@@ -134,18 +146,12 @@ export const parsePageSelection = (rawText, totalPages) => {
     .filter(Boolean);
 
   for (const token of tokens) {
-    if (token.includes('-')) {
-      const [aStr, bStr] = token.split('-');
-      const a = parseInt(aStr, 10);
-      const b = parseInt(bStr, 10);
-      if (Number.isFinite(a) && Number.isFinite(b)) {
-        const start = Math.max(1, Math.min(a, b));
-        const end = Math.min(maxPage, Math.max(a, b));
-        for (let p = start; p <= end; p++) selected.add(p);
-      }
-    } else {
-      const n = parseInt(token, 10);
-      if (Number.isFinite(n) && n >= 1 && n <= maxPage) selected.add(n);
+    if (!/^\d+(?:\s*-\s*\d+)?$/.test(token)) return [];
+    const [a, b = a] = token.split('-').map(Number);
+    if (Math.min(a, b) < 1 || Math.max(a, b) > maxPage) return [];
+    for (let page = Math.min(a, b); page <= Math.max(a, b); page++) {
+      selected.add(page);
+      if (selected.size > 50) return Array.from(selected);
     }
   }
   return Array.from(selected).sort((a, b) => a - b);
@@ -183,6 +189,17 @@ export default function PdfToImagesScreen() {
     setFormat(params?.format === 'png' ? 'png' : 'jpg');
   }, [params?.format]);
 
+  const rendererStopped = () => {
+    rendererReadyRef.current = false;
+    pendingRenderJobRef.current = null;
+    collectedPagesRef.current = [];
+    pageChunksRef.current.clear();
+    setIsConverting(false);
+    setProgressText('');
+    setRendererHtmlUri(null);
+    Alert.alert('PDF renderer stopped', 'Reopen this tool and try a smaller file or lower quality.');
+  };
+
   useEffect(() => {
     (async () => {
       const targetUri = getRendererCacheFile();
@@ -190,7 +207,7 @@ export default function PdfToImagesScreen() {
         encoding: FileSystem.EncodingType.UTF8,
       });
       setRendererHtmlUri(`${targetUri}?t=${Date.now()}`);
-    })();
+    })().catch(rendererStopped);
   }, []);
 
   useEffect(() => {
@@ -204,7 +221,7 @@ export default function PdfToImagesScreen() {
     let active = true;
     (async () => {
       try {
-        const meta = await inspectPdfDocument(incomingUri);
+        const meta = await inspectPdfDocument(incomingUri, { maxBytes: 25 * 1024 * 1024, strict: true });
         if (!active) return;
         const count = meta.pageCount || 1;
         setSelectedPdf({
@@ -217,7 +234,7 @@ export default function PdfToImagesScreen() {
         setSelectedChips([1]);
         setExportResult(null);
       } catch (err) {
-        console.warn('Preload PDF to images failed:', err?.message);
+        if (active) Alert.alert('File error', err?.message || 'Select a valid PDF.');
       }
     })();
 
@@ -231,7 +248,7 @@ export default function PdfToImagesScreen() {
       const files = await pickPdfFiles(false);
       if (!files || files.length === 0) return;
       const picked = files[0];
-      const meta = await inspectPdfDocument(picked.uri);
+      const meta = await inspectPdfDocument(picked.uri, { maxBytes: 25 * 1024 * 1024, strict: true });
       const count = meta.pageCount || 1;
 
       setSelectedPdf({
@@ -263,6 +280,14 @@ export default function PdfToImagesScreen() {
       .replace(/[^a-zA-Z0-9_-]+/g, '_')
       .slice(0, 28) || 'document';
 
+    const savedItems = [];
+    const saveTemp = async (uri, label, format) => {
+      try {
+        return await saveExportedFile(uri, label, format);
+      } finally {
+        await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+      }
+    };
     try {
       if (exportMode === 'zip') {
         setProgressText('Packaging ZIP archive on your device...');
@@ -270,11 +295,12 @@ export default function PdfToImagesScreen() {
           name: `${baseStem}_page_${String(p.page).padStart(2, '0')}.${ext}`,
           data: base64ToUint8(p.base64),
         }));
+        renderedPages.fill(null);
         const zipBytes = createZipArchive(zipEntries);
+        zipEntries.length = 0;
         const zipB64 = uint8ToBase64(zipBytes);
         const tempZip = await writeBase64TempFile(zipB64, 'pdf_pages', 'zip');
-        const saved = await saveExportedFile(tempZip, `docsahayak_${baseStem}_pages`, 'zip');
-        await FileSystem.deleteAsync(tempZip, { idempotent: true }).catch(() => {});
+        const saved = await saveTemp(tempZip, `docsahayak_${baseStem}_pages`, 'zip');
 
         const displayName = `${renderedPages.length} ${ext.toUpperCase()} pages ZIP`;
         const entry = await addRecentFile({
@@ -297,13 +323,12 @@ export default function PdfToImagesScreen() {
           items: [entry],
         });
       } else {
-        const savedItems = [];
         for (let i = 0; i < renderedPages.length; i++) {
           const p = renderedPages[i];
+          renderedPages[i] = null;
           setProgressText(`Saving page ${i + 1} of ${renderedPages.length}...`);
           const tempImg = await writeBase64TempFile(p.base64, 'pdf_page', ext);
-          const saved = await saveExportedFile(tempImg, `docsahayak_${baseStem}_p${p.page}`, ext);
-          await FileSystem.deleteAsync(tempImg, { idempotent: true }).catch(() => {});
+          const saved = await saveTemp(tempImg, `docsahayak_${baseStem}_p${p.page}`, ext);
 
           const entry = await addRecentFile({
             fileName: saved.fileName,
@@ -331,7 +356,9 @@ export default function PdfToImagesScreen() {
         });
       }
     } catch (err) {
-      Alert.alert('Export failed', err?.message || 'Unable to save converted images.');
+      const saved = savedItems.map(item => item.page).join(', ');
+      Alert.alert(saved ? 'Some pages saved' : 'Export failed',
+        (saved ? 'In My files: pages ' + saved + '. ' : '') + (err?.message || 'Unable to save converted images.'));
     } finally {
       setIsConverting(false);
       setProgressText('');
@@ -377,15 +404,22 @@ export default function PdfToImagesScreen() {
           collectedPagesRef.current.push({ page: msg.page, base64: fullB64 });
         }
       } else if (msg.type === 'all_done') {
+        if (!msg.count || msg.count !== collectedPagesRef.current.length || pageChunksRef.current.size) {
+          throw new Error('Not all pages arrived. Try a smaller batch.');
+        }
         const pages = collectedPagesRef.current.slice();
         collectedPagesRef.current = [];
         finalizeExport(pages);
       } else if (msg.type === 'render_error') {
-        setIsConverting(false);
-        setProgressText('');
-        Alert.alert('Conversion failed', msg.message || 'Unable to render pages.');
+        throw new Error(msg.message || 'Unable to render pages.');
       }
-    } catch {}
+    } catch (error) {
+      collectedPagesRef.current = [];
+      pageChunksRef.current.clear();
+      setIsConverting(false);
+      setProgressText('');
+      Alert.alert('Conversion failed', error.message);
+    }
   };
 
   const handleConvert = async () => {
@@ -394,10 +428,14 @@ export default function PdfToImagesScreen() {
       return;
     }
 
+    if (!rendererHtmlUri) {
+      Alert.alert('Renderer unavailable', 'Reopen this tool to try again.');
+      return;
+    }
     const total = selectedPdf.pageCount || 1;
     const targetPages =
       pageMode === 'all'
-        ? Array.from({ length: total }, (_, idx) => idx + 1)
+        ? Array.from({ length: Math.min(total, 51) }, (_, idx) => idx + 1)
         : parsePageSelection(pageRangeText, total);
 
     if (targetPages.length === 0) {
@@ -475,8 +513,10 @@ export default function PdfToImagesScreen() {
             javaScriptEnabled
             domStorageEnabled
             allowFileAccess
-            allowFileAccessFromFileURLs
-            allowUniversalAccessFromFileURLs
+            allowFileAccessFromFileURLs={false}
+            allowUniversalAccessFromFileURLs={false}
+            onError={rendererStopped}
+            onRenderProcessGone={rendererStopped}
             onMessage={handleWebViewMessage}
           />
         </View>
@@ -517,7 +557,7 @@ export default function PdfToImagesScreen() {
                     {selectedPdf.pageCount} {selectedPdf.pageCount === 1 ? 'page' : 'pages'} · {selectedPdf.sizeFormatted}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={handlePickPdf}>
+                <TouchableOpacity disabled={isConverting} onPress={handlePickPdf}>
                   <Text style={[styles.changeLink, { color: theme.primary }]}>Change</Text>
                 </TouchableOpacity>
               </View>
@@ -534,7 +574,7 @@ export default function PdfToImagesScreen() {
                   return (
                     <TouchableOpacity
                       key={opt.id}
-                      onPress={() => setFormat(opt.id)}
+                      disabled={isConverting} onPress={() => setFormat(opt.id)}
                       style={[
                         styles.segmentBtn,
                         {
@@ -561,7 +601,7 @@ export default function PdfToImagesScreen() {
                   return (
                     <TouchableOpacity
                       key={opt.id}
-                      onPress={() => setPageMode(opt.id)}
+                      disabled={isConverting} onPress={() => setPageMode(opt.id)}
                       style={[
                         styles.segmentBtn,
                         {
@@ -581,7 +621,7 @@ export default function PdfToImagesScreen() {
               {pageMode === 'selected' && (
                 <View style={{ marginTop: 10 }}>
                   <TextInput
-                    value={pageRangeText}
+                    editable={!isConverting} value={pageRangeText}
                     onChangeText={(txt) => {
                       setPageRangeText(txt);
                       setSelectedChips(parsePageSelection(txt, selectedPdf.pageCount));
@@ -605,7 +645,7 @@ export default function PdfToImagesScreen() {
                           return (
                             <TouchableOpacity
                               key={p}
-                              onPress={() => toggleChipPage(p)}
+                              disabled={isConverting} onPress={() => toggleChipPage(p)}
                               style={[
                                 styles.pageChip,
                                 {
@@ -633,7 +673,7 @@ export default function PdfToImagesScreen() {
                   return (
                     <TouchableOpacity
                       key={q.id}
-                      onPress={() => setQualityId(q.id)}
+                      disabled={isConverting} onPress={() => setQualityId(q.id)}
                       style={[
                         styles.segmentBtn,
                         {
@@ -660,7 +700,7 @@ export default function PdfToImagesScreen() {
                   return (
                     <TouchableOpacity
                       key={m.id}
-                      onPress={() => setExportMode(m.id)}
+                      disabled={isConverting} onPress={() => setExportMode(m.id)}
                       style={[
                         styles.segmentBtn,
                         {

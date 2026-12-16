@@ -1,3 +1,4 @@
+import Motion, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { published, rateApp } from '../../src/services/support';
 import { useLanguage } from '../../src/context/Language';
@@ -10,6 +11,7 @@ import {
   Image,
   TouchableOpacity,
   RefreshControl,
+  useWindowDimensions,
   Alert,
   Modal,
   TextInput,
@@ -33,6 +35,7 @@ import { shareFile } from '../../src/utils/fileUtils';
 import BannerAdView from '../../src/components/ads/BannerAdView';
 import { shadows } from '../../src/theme';
 
+const reveal = FadeInDown.duration(220).reduceMotion(ReduceMotion.System);
 const TARGETS = [20, 50, 100, 200];
 
 const ALL_SEARCHABLE_TOOLS = [
@@ -207,6 +210,9 @@ export default function HomeScreen() {
     AsyncStorage.setItem('docsahayak.rating.dismissed', 'yes').catch(() => {});
   }
   const [refreshing, setRefreshing] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const singleColumn = width < 350 || fontScale > 1.2;
+  const [searchFocused, setSearchFocused] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFileAction, setSelectedFileAction] = useState(null);
   const [previewImageItem, setPreviewImageItem] = useState(null);
@@ -484,13 +490,15 @@ export default function HomeScreen() {
         </View>
 
         {/* Search bar */}
-        <View style={[styles.searchBar, { backgroundColor: theme.surface }, shadows.subtle]}>
+        <View style={[styles.searchBar, { backgroundColor: theme.surface, borderColor: searchFocused ? theme.primary : theme.cardBorder }, shadows.subtle]}>
           <Ionicons name="search-outline" size={18} color={theme.primary} />
           <TextInput
             accessibilityLabel={t('search')}
             autoCorrect={false}
             autoCapitalize="none"
             value={searchQuery}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
             onChangeText={setSearchQuery}
             placeholder={t("search")}
             placeholderTextColor={theme.textMuted}
@@ -599,30 +607,36 @@ export default function HomeScreen() {
               </View>
             </View>
             {['photoTools', 'pdfTools'].map(group => (
-              <View key={group}>
-                <Text style={[styles.sectionTitle, { color: theme.text }]}>{t(group)}</Text>
+              <Motion.View key={group} entering={reveal}>
+                <View style={styles.groupHeading}>
+                  <View style={[styles.groupAccent, { backgroundColor: group === 'photoTools' ? theme.primary : theme.success }]} />
+                  <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 17, fontWeight: '800', letterSpacing: -0.3, flex: 1 }}>{t(group)}</Text>
+                </View>
                 <View style={styles.boxGrid}>
                   {(group === 'photoTools' ? photoTools : pdfTools).map(item => (
                     <TouchableOpacity key={item.id} accessibilityRole="button" activeOpacity={0.8}
                       onPress={() => { tapHaptic(); router.push(item.route); }}
-                      style={[styles.gridToolBox, { backgroundColor: theme.surface, borderColor: theme.cardBorder,
-                        flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 11, paddingVertical: 11, minHeight: 64 }, shadows.subtle]}>
+                      style={[styles.gridToolBox, singleColumn && { width: '100%' }, { backgroundColor: theme.surface, borderColor: theme.cardBorder,
+                        flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 11, paddingVertical: 11, minHeight: 70 }, shadows.subtle]}>
                       <View style={[styles.bentoCircleIcon, { backgroundColor: getToolIconBg(item, isDark) }]}>
-                        {item.iconPack === 'mci' ? <MaterialCommunityIcons name={item.icon} size={19} color={item.iconColor} />
-                          : <Ionicons name={item.icon} size={19} color={item.iconColor} />}
+                        {item.iconPack === 'mci' ? <MaterialCommunityIcons name={item.icon} size={19} color={isDark ? theme.text : item.iconColor} />
+                          : <Ionicons name={item.icon} size={19} color={isDark ? theme.text : item.iconColor} />}
                       </View>
                       <View style={styles.gridToolTextCol}>
-                        <Text numberOfLines={2} style={{ fontWeight: '700', color: theme.text, fontSize: 13.5, lineHeight: 18 }}>
+                        <Text style={{ fontWeight: '700', color: theme.text, fontSize: 13.5, lineHeight: 18 }}>
                           {t(item.id)}
                         </Text>
+                        {isOnline(item) && (
+                          <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', marginTop: 3 }}>
+                            <Ionicons name="cloud-upload-outline" size={13} color={theme.textSecondary} />
+                            <Text style={{ color: theme.textSecondary, fontSize: 11.5, fontWeight: '600' }}>Upload</Text>
+                          </View>
+                        )}
                       </View>
-                      {isOnline(item) && (
-                        <Ionicons name="cloud-upload-outline" size={14} color={theme.textMuted} />
-                      )}
                     </TouchableOpacity>
                   ))}
                 </View>
-              </View>
+              </Motion.View>
             ))}
             <TouchableOpacity accessibilityRole="button" activeOpacity={0.84}
               onPress={() => { tapHaptic(); router.push('/studio/toolbox'); }}
@@ -950,7 +964,7 @@ export default function HomeScreen() {
       )}
 
       {/* Single Banner at bottom of Home only */}
-      <BannerAdView />
+      {!searchFocused && !normalizedSearch && <BannerAdView />}
     </SafeAreaView>
   );
 }
@@ -1087,8 +1101,9 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 44,
-    borderRadius: 14,
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: 16,
     paddingHorizontal: 14,
     gap: 10,
   },
@@ -1099,7 +1114,7 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   quickPanel: {
-    backgroundColor: '#241D4B',
+    backgroundColor: '#30266B',
     padding: 18,
     gap: 10,
     borderRadius: 22,
@@ -1309,6 +1324,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
     marginBottom: 11,
   },
+  groupHeading: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 12 },
+  groupAccent: { width: 4, height: 17, borderRadius: 2 },
   boxGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

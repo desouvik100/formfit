@@ -16,6 +16,8 @@ async function service(name, mocks) {
     Date,
     AbortController,
     Uint8Array,
+    TextDecoder,
+    TextEncoder,
     Array,
     fetch: mocks.fetch,
     setTimeout: (...args) => setTimeout(...args).unref(),
@@ -83,6 +85,9 @@ test('merge and split preserve page order and reject failed writes', async () =>
   assert.ok(split.uri.startsWith("cache/"));
   assert.deepEqual(await widths(split.uri), [205]);
   await assert.rejects(engine.writePdfToFile('empty', []), /empty/);
+  files.set('oversized', { length: 51 * 1024 * 1024 });
+  await assert.rejects(engine.mergePdfDocuments(['101','oversized']), /50 MB/);
+  await assert.rejects(engine.inspectPdfDocument('oversized', { maxBytes: 25 * 1024 * 1024 }), /25 MB/);
   files.set = () => {};
   await assert.rejects(engine.writePdfToFile('missing', [1]), /Incomplete/);
 });
@@ -749,4 +754,67 @@ test('print layout respects portrait bounds, image order and sheet capacity', as
   assert.match(prints[1].html, /padding: 3mm/);
   await assert.rejects(engine.generatePassportPrintSheet({ ...sheet, widthCm: 5.1, heightCm: 5.1 }), /do not fit/);
   assert.equal(prints.length, 2);
+});
+
+test('Android module ships startup rules into regenerated release projects', () => {
+  const root = __dirname + '/../modules/docsahayak/android/';
+  assert.match(fs.readFileSync(root + 'build.gradle', 'utf8'), /consumerProguardFiles ['"]consumer-rules\.pro/);
+  const rules = fs.readFileSync(root + 'consumer-rules.pro', 'utf8').split(/\r?\n/);
+  for (const target of ['androidx.work.impl.WorkDatabase', 'androidx.work.impl.WorkDatabase_Impl',
+    'androidx.work.impl.WorkDatabase_Impl$*', '* extends androidx.room.RoomDatabase']) {
+    assert.ok(rules.includes('-keep class ' + target + ' { *; }'), target);
+  }
+});
+
+test('conversion saves only complete, matching PDF and ZIP signatures and discards partial files', async () => {
+  const jobId = '9698c717-b780-4860-b687-150b170aa343';
+  const moved = [], deleted = [];
+  let status = 200, size = 100, head = 'JVBERi0=';
+  const client = await service('convertedFile', {
+    '../utils/fileUtils': { ensureDirectoryExists: async () => {} },
+    'expo-file-system/legacy': {
+      documentDirectory: 'app/', EncodingType: { Base64: 'base64' },
+      downloadAsync: async (url, path) => {
+        assert.equal(url, 'https://example.org/api/v1/documents/download/' + jobId);
+        assert.match(path, /\.part$/);
+        return { status };
+      },
+      getInfoAsync: async () => ({ exists: true, size }),
+      readAsStringAsync: async (_, opts) => {
+        assert.ok(opts.position === 0 && opts.length <= 5);
+        return head;
+      },
+      moveAsync: async opts => moved.push(opts),
+      deleteAsync: async path => deleted.push(path),
+    },
+  });
+  const run = (ext = 'pdf') => client.downloadConverted('https://example.org', jobId,
+    { jobId, outputSizeBytes: 100, outputFileName: '../old.pdf' }, ext);
+  assert.throws(() => client.jobPath('../other'), /invalid/);
+  assert.match((await run()).uri, /^app\/docsahayak_exports\/DocSahayak_.*\.pdf$/);
+  head = 'UEsDBA==';
+  assert.match((await run('docx')).uri, /\.docx$/);
+  await assert.rejects(run(), /format/);
+  size = 80;
+  await assert.rejects(run(), /Incomplete/);
+  status = 503;
+  await assert.rejects(run(), /Download failed/);
+  assert.equal(moved.length, 2);
+  assert.equal(deleted.length, 3);
+  assert.ok(deleted.every(path => path.endsWith('.part')));
+});
+
+test('preview checks ZIP size and CRC for compressed and stored entries', async () => {
+  const zip = await service('../utils/zipUtils', { pako: { default: require('pako') } });
+  const name = 'word/document.xml';
+  const data = new TextEncoder().encode('DocSahayak '.repeat(16000));
+  const bytes = zip.createZipArchive([{ name, data }, { name: 'image.jpg', data: data.slice(0, 10) }]);
+  const archive = zip.readZipArchive(bytes);
+  assert.equal(archive.get(name).getBytes().length, data.length);
+  assert.equal(archive.get('image.jpg').getBytes().length, 10);
+  const entry = Buffer.from(bytes).indexOf(Buffer.from([80, 75, 1, 2]));
+  bytes[entry + 16] ^= 1;
+  assert.throws(() => zip.readZipArchive(bytes).get(name).getBytes(), /integrity/);
+  bytes[entry + 27] = 2;
+  assert.throws(() => zip.readZipArchive(bytes).get(name).getBytes(), /too large/);
 });

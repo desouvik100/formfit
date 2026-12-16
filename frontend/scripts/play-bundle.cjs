@@ -53,7 +53,7 @@ try {
   fs.writeFileSync(gradle, patched);
   const tasks = [':app:bundleRelease'];
   if (withApk) tasks.push(':app:assembleRelease');
-  tasks.push('--max-workers=2', '--no-daemon');
+  tasks.push('--max-workers=1', '--no-daemon', '--build-cache');
   if (win) run(cmd, ['/d', '/c', 'gradlew.bat ' + tasks.join(' ')], android);
   else run('./gradlew', tasks, android);
   const aab = path.join(android, 'app/build/outputs/bundle/release/app-release.aab');

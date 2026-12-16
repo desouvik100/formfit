@@ -83,13 +83,14 @@ export const compressImageToTarget = async ({
   ) {
     let fastUri = sourceUri;
     if (dpi && (normalizedFmt === 'jpg' || normalizedFmt === 'png')) {
+      const destTmp = `${FileSystem.cacheDirectory}ds_fast_${Date.now()}.${normalizedFmt}`;
       try {
-        const destTmp = `${FileSystem.cacheDirectory}ds_fast_${Date.now()}.${normalizedFmt}`;
         await FileSystem.copyAsync({ from: sourceUri, to: destTmp });
         await embedImageDpiOnFile(destTmp, normalizedFmt, dpi);
         fastUri = destTmp;
-      } catch {
-        fastUri = sourceUri;
+      } catch (error) {
+        await deleteLocalFile(destTmp).catch(() => {});
+        throw error;
       }
     }
     const postInfo = await FileSystem.getInfoAsync(fastUri);
@@ -119,7 +120,7 @@ export const compressImageToTarget = async ({
     checkCancelled();
     const actions = [];
     if (scale < 0.995) {
-      const targetW = Math.max(48, Math.round(origWidth * scale));
+      const targetW = Math.min(origWidth, Math.max(1, Math.round(origWidth * scale)));
       actions.push({ resize: { width: targetW } });
     }
     const res = await ImageManipulator.manipulateAsync(sourceUri, actions, {

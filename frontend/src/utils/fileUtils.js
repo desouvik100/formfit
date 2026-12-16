@@ -326,7 +326,7 @@ export const listDiskExportedFiles = async () => {
  * Stage a picked/external file URI into app-scoped FileSystem.cacheDirectory so native
  * FileSystem.uploadAsync and Expo file APIs always have read access on Android (Expo Go & standalone).
  */
-export const stageReadableFileForUpload = async (sourceUri, expectedExt = '.pdf') => {
+export const stageReadableFileForUpload = async (sourceUri, expectedExt = '.pdf', maskName = false) => {
   const cleanExt = expectedExt.startsWith('.') ? expectedExt.toLowerCase() : `.${expectedExt.toLowerCase()}`;
   const inScopedCache =
     Boolean(FileSystem.cacheDirectory) && sourceUri.startsWith(FileSystem.cacheDirectory);
@@ -334,7 +334,7 @@ export const stageReadableFileForUpload = async (sourceUri, expectedExt = '.pdf'
     Boolean(FileSystem.documentDirectory) && sourceUri.startsWith(FileSystem.documentDirectory);
   const hasExpectedExt = sourceUri.toLowerCase().split('?')[0].endsWith(cleanExt);
 
-  if ((inScopedCache || inScopedDocs) && hasExpectedExt) {
+  if (!maskName && (inScopedCache || inScopedDocs) && hasExpectedExt) {
     try {
       const info = await FileSystem.getInfoAsync(sourceUri);
       if (info?.exists && (info.size || 0) > 0) {
@@ -356,6 +356,12 @@ export const stageReadableFileForUpload = async (sourceUri, expectedExt = '.pdf'
     }
   } catch {
     // DocumentPicker paths outside ExponentFileSystem scope fail here on Expo Go
+  }
+
+  // A failed privacy copy (e.g. full storage) must not trigger a heap-sized retry.
+  if (maskName && (inScopedCache || inScopedDocs)) {
+    await FileSystem.deleteAsync(destUri, { idempotent: true }).catch(() => {});
+    throw new Error('Cannot prepare a private upload copy. Check available storage.');
   }
 
   // Layer 2: Fetch stream (OkHttp reads /cache/DocumentPicker and content:// directly) -> write to app cache
