@@ -17,6 +17,8 @@
         "buildType": "apk"
       },
       "env": {
+        "EXPO_PUBLIC_API_URL": "https://docsahayak-backend.onrender.com",
+        "EXPO_PUBLIC_PLAY_CHECKOUT": "false",
         "DOCSAHAYAK_LIVE_ADS": "false"
       }
     },
@@ -40,6 +42,8 @@
         "buildType": "app-bundle"
       },
       "env": {
+        "EXPO_PUBLIC_API_URL": "https://docsahayak-backend.onrender.com",
+        "EXPO_PUBLIC_PLAY_CHECKOUT": "false",
         "DOCSAHAYAK_LIVE_ADS": "true",
         "ADMOB_ANDROID_APP_ID": "ca-app-pub-2946665914669583~2304332655",
         "EXPO_PUBLIC_ADMOB_BANNER_ID": "ca-app-pub-2946665914669583/5720833484",
