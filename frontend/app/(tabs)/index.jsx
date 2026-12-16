@@ -490,7 +490,7 @@ export default function HomeScreen() {
         </View>
 
         {/* Search bar */}
-        <View style={[styles.searchBar, { backgroundColor: theme.surface, borderColor: searchFocused ? theme.primary : theme.cardBorder }, shadows.subtle]}>
+        <View style={[styles.searchBar, { backgroundColor: theme.surface, borderColor: searchFocused ? theme.primary : theme.border }]}>
           <Ionicons name="search-outline" size={18} color={theme.primary} />
           <TextInput
             accessibilityLabel={t('search')}
@@ -501,7 +501,7 @@ export default function HomeScreen() {
             onBlur={() => setSearchFocused(false)}
             onChangeText={setSearchQuery}
             placeholder={t("search")}
-            placeholderTextColor={theme.textMuted}
+            placeholderTextColor={theme.textSecondary}
             style={[styles.searchInput, { color: theme.text }]}
             returnKeyType="search"
           />
@@ -584,15 +584,8 @@ export default function HomeScreen() {
           </>
         ) : (
           <>
-            <View style={[styles.quickPanel, shadows.elevated]}>
-              <View pointerEvents="none" style={styles.quickGlowTop} />
-              <View pointerEvents="none" style={styles.quickGlowBottom} />
-              <View style={styles.quickHeading}>
-                <View style={styles.quickIconBadge}>
-                  <Ionicons name="resize-outline" size={19} color="#B9F5DD" />
-                </View>
-                <Text style={styles.quickTitle}>{t("fit")}</Text>
-              </View>
+            <View style={[styles.quickPanel, { backgroundColor: isDark ? theme.surfaceElevated : '#302971' }]}>
+              <Text style={styles.quickTitle}>{t("fit")}</Text>
               <Text style={styles.quickHint}>{t("hint")}</Text>
               <View style={styles.quickRow}>
                 {TARGETS.map(kb => (
@@ -609,21 +602,24 @@ export default function HomeScreen() {
             {['photoTools', 'pdfTools'].map(group => (
               <Motion.View key={group} entering={reveal}>
                 <View style={styles.groupHeading}>
-                  <View style={[styles.groupAccent, { backgroundColor: group === 'photoTools' ? theme.primary : theme.success }]} />
-                  <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 17, fontWeight: '800', letterSpacing: -0.3, flex: 1 }}>{t(group)}</Text>
+                  <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 17, fontWeight: '700', letterSpacing: -0.3, flex: 1 }}>{t(group)}</Text>
                 </View>
-                <View style={styles.boxGrid}>
-                  {(group === 'photoTools' ? photoTools : pdfTools).map(item => (
+                <View style={[styles.boxGrid, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                  {(group === 'photoTools' ? photoTools : pdfTools).map((item, index) => (
                     <TouchableOpacity key={item.id} accessibilityRole="button" activeOpacity={0.8}
                       onPress={() => { tapHaptic(); router.push(item.route); }}
-                      style={[styles.gridToolBox, singleColumn && { width: '100%' }, { backgroundColor: theme.surface, borderColor: theme.cardBorder,
-                        flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 11, paddingVertical: 11, minHeight: 70 }, shadows.subtle]}>
+                      style={[styles.gridToolBox, {
+                        width: singleColumn ? '100%' : '50%',
+                        borderColor: theme.border,
+                        borderTopWidth: index >= (singleColumn ? 1 : 2) ? StyleSheet.hairlineWidth : 0,
+                        borderLeftWidth: !singleColumn && index % 2 ? StyleSheet.hairlineWidth : 0,
+                      }]}>
                       <View style={[styles.bentoCircleIcon, { backgroundColor: getToolIconBg(item, isDark) }]}>
                         {item.iconPack === 'mci' ? <MaterialCommunityIcons name={item.icon} size={19} color={isDark ? theme.text : item.iconColor} />
                           : <Ionicons name={item.icon} size={19} color={isDark ? theme.text : item.iconColor} />}
                       </View>
                       <View style={styles.gridToolTextCol}>
-                        <Text style={{ fontWeight: '700', color: theme.text, fontSize: 13.5, lineHeight: 18 }}>
+                        <Text style={{ fontWeight: '600', color: theme.text, fontSize: 13.5, lineHeight: 18 }}>
                           {t(item.id)}
                         </Text>
                         {isOnline(item) && (
@@ -1113,61 +1109,15 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     paddingVertical: 0,
   },
-  quickPanel: {
-    backgroundColor: '#30266B',
-    padding: 18,
-    gap: 10,
-    borderRadius: 22,
-    marginBottom: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(165, 180, 252, 0.22)',
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  quickGlowTop: {
-    position: 'absolute',
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: '#6366F1',
-    opacity: 0.24,
-    top: -62,
-    right: -36,
-  },
-  quickGlowBottom: {
-    position: 'absolute',
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: '#10B981',
-    opacity: 0.14,
-    bottom: -52,
-    left: -24,
-  },
-  quickIconBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    backgroundColor: 'rgba(185, 245, 221, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickHeading: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  quickTitle: { flex: 1, fontSize: 19, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.3 },
-  quickHint: { fontSize: 13, lineHeight: 19, color: '#E1DBFF' },
-  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  quickPanel: { padding: 16, gap: 5, borderRadius: 16, marginBottom: 22 },
+  quickTitle: { fontSize: 18, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.3 },
+  quickHint: { fontSize: 13, lineHeight: 19, color: '#E5E3FA' },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 9 },
   quickButton: {
-    flexGrow: 1,
-    minWidth: 62,
-    minHeight: 46,
-    borderRadius: 13,
-    backgroundColor: '#D4F8E9',
-    borderWidth: 1,
-    borderColor: 'rgba(19, 67, 54, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexGrow: 1, flexBasis: 60, minHeight: 44, borderRadius: 10,
+    backgroundColor: '#F8F8FF', alignItems: 'center', justifyContent: 'center',
   },
-  quickLabel: { fontSize: 13.5, fontWeight: '800', color: '#134336' },
+  quickLabel: { fontSize: 13, fontWeight: '700', color: '#302971' },
   gridToolTextCol: {
     flex: 1,
   },
@@ -1325,28 +1275,22 @@ const styles = StyleSheet.create({
     marginBottom: 11,
   },
   groupHeading: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 12 },
-  groupAccent: { width: 4, height: 17, borderRadius: 2 },
   boxGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 12,
-    marginBottom: 20,
+    flexDirection: 'row', flexWrap: 'wrap', marginBottom: 20,
+    borderWidth: 1, borderRadius: 16, overflow: 'hidden',
   },
   gridToolBox: {
-    width: '48.3%',
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 14,
+    flexDirection: 'row', alignItems: 'center', gap: 9,
+    paddingHorizontal: 11, paddingVertical: 12, minHeight: 64,
   },
   resultRow: {
     flexDirection: 'row', gap: 12, alignItems: 'center',
     padding: 14, borderWidth: 1, borderRadius: 16,
   },
   bentoCircleIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 13,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -44,11 +44,11 @@ export default function HubLayout() {
         },
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '700',
+          fontWeight: '600',
           marginTop: 2,
         },
         tabBarActiveTintColor: theme.tabBarActive || theme.primary,
-        tabBarInactiveTintColor: theme.tabBarInactive || theme.textSecondary,
+        tabBarInactiveTintColor: theme.textSecondary,
       }}
     >
       {tabs.map(([name, key, icon]) => (

@@ -24,8 +24,13 @@ function Group({ label, children }) {
   const { theme } = useTheme();
   return <View>
     <Text style={[s.heading, { color: theme.textSecondary }]}>{label}</Text>
-    <View style={[s.group, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
-      {children}
+    <View style={[s.group, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      {React.Children.toArray(children).map((child, i) => (
+        <React.Fragment key={child.key ?? i}>
+          {i > 0 && <View style={{ marginLeft: 45, height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />}
+          {child}
+        </React.Fragment>
+      ))}
     </View>
   </View>;
 }
@@ -44,7 +49,7 @@ function Row({ icon, title, note, action, value, change, expanded, children }) {
         {!!note && <Text style={[s.note, { color: theme.textSecondary }]}>{note}</Text>}
       </View>
       {change ? <Switch accessibilityLabel={title} accessibilityHint={typeof note === 'string' ? note : undefined} value={value} onValueChange={change}
-        trackColor={{ true: theme.primary, false: theme.borderStrong }} /> :
+        thumbColor="#FFFFFF" trackColor={{ true: theme.primary, false: theme.borderStrong }} /> :
         action && <Ionicons name={children ? expanded ? 'chevron-up' : 'chevron-down' : 'chevron-forward'}
           size={17} color={theme.textSecondary} />}
     </Container>
@@ -112,16 +117,19 @@ export default function SettingsScreen() {
   return <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
       <Text style={[s.pageTitle, { color: theme.text }]}>{t('settings')}</Text>
-      <TouchableOpacity accessibilityRole="button" activeOpacity={0.88} style={s.plan} onPress={() => router.push('/premium')}>
-        <View pointerEvents="none" style={s.planGlow} />
-        <View style={s.planTop}>
-          <Ionicons name={isPremium ? 'sparkles' : 'layers-outline'} size={24} color="#BEF5DD" />
-          <Text style={s.badge}>{isLoading ? 'Checking' : isPremium ? 'Pro active' : 'Current plan'}</Text>
+      <TouchableOpacity accessibilityRole="button" activeOpacity={0.8}
+        style={[s.plan, { backgroundColor: theme.surface, borderColor: theme.border }]}
+        onPress={() => router.push('/premium')}>
+        <Ionicons name={isPremium ? 'sparkles' : 'layers-outline'} size={23} color={theme.badgeText} />
+        <View style={s.copy}>
+          <Text style={[s.title, { color: theme.text }]}>
+            {isLoading ? 'Checking plan…' : isPremium ? 'DocSahayak Pro' : 'DocSahayak Free'}
+          </Text>
+          {!isLoading && <Text style={[s.note, { color: theme.badgeText }]}>
+            {isPremium ? planLabel + ' · Manage membership' : 'Compare Free and Pro'}
+          </Text>}
         </View>
-        <Text style={s.planTitle}>{isLoading ? 'DocSahayak' : isPremium ? 'DocSahayak Pro' : 'DocSahayak Free'}</Text>
-        <Text style={s.planNote}>{isPremium ? planLabel + ' · Ad-free editing' : 'Photo, signature and PDF tools included'}</Text>
-        <View style={s.link}><Text style={s.linkText}>{isPremium ? 'Manage membership' : 'Compare Free and Pro'}</Text>
-          <Ionicons name="arrow-forward" size={17} color="#BEF5DD" /></View>
+        <Ionicons name="chevron-forward" size={17} color={theme.textSecondary} />
       </TouchableOpacity>
       {!isPremium && !!(ads.video || ads.minutes) &&
         <Row title={ads.minutes ? ads.minutes + ' min ad-free' : watching ? 'Loading video…' : 'One hour without ads'}
@@ -191,19 +199,12 @@ export default function SettingsScreen() {
 
 const s = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 110 },
-  pageTitle: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8, marginBottom: 18 },
-  plan: { backgroundColor: '#1E1B4B', padding: 21, borderRadius: 24, overflow: 'hidden', position: 'relative', borderWidth: 1, borderColor: 'rgba(165, 180, 252, 0.22)' },
-  planGlow: { position: 'absolute', width: 150, height: 150, borderRadius: 75, backgroundColor: '#6366F1', opacity: 0.22, top: -65, right: -35 },
-  planTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  badge: { color: '#C9F8E4', backgroundColor: '#403864', fontWeight: '700', fontSize: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
-  planTitle: { color: 'white', fontSize: 25, fontWeight: '800', marginTop: 13 },
-  planNote: { color: '#DED9FA', fontSize: 14, lineHeight: 21, marginTop: 3 },
-  link: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 18 },
-  linkText: { color: '#BEF5DD', fontSize: 15, fontWeight: '700' },
+  pageTitle: { fontSize: 24, fontWeight: '700', letterSpacing: -0.8, marginBottom: 18 },
+  plan: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 17, borderRadius: 15, borderWidth: 1 },
   heading: { fontSize: 14, fontWeight: '700', marginTop: 25, marginBottom: 10, marginLeft: 4 },
-  group: { borderWidth: 1, borderRadius: 21, paddingHorizontal: 15, paddingVertical: 4 },
+  group: { borderWidth: 1, borderRadius: 15, paddingHorizontal: 15, paddingVertical: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 13, minHeight: 64 },
-  icon: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, gap: 3 },
   title: { fontSize: 16, fontWeight: '600' },
   note: { fontSize: 13, lineHeight: 19 },
