@@ -745,6 +745,7 @@ export default function PhotoStudioScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
       <Header
+        hasConversionInput={!!selectedImage}
         title="Photo studio"
         subtitle="Resize, frame and check portal limits"
         showBack

@@ -459,6 +459,7 @@ export default function PdfToImagesScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
+        hasConversionInput={!!selectedPdf}
         title={screenModeTitle}
         subtitle={`Convert PDF pages to ${format.toUpperCase()} or ZIP on-device`}
         showBack

@@ -189,6 +189,7 @@ export default function ImageCompressorScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <Header
+        hasConversionInput={!!sourceImage}
         title="Compress Image"
         subtitle={requestedKB ? `Photo limit · ${requestedKB} KB` : "Choose a photo size limit"}
         showBack
