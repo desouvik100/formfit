@@ -71,7 +71,11 @@ jobs:
           if [[ ! -x "$sdkmanager" ]]; then
             sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
           fi
-          "$sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --list > "$RUNNER_TEMP/sdk.txt"
+          grep -E 'platforms;android-3[67]|build-tools;37' "$RUNNER_TEMP/sdk.txt" || true
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" 'ndk;27.1.12297006' 'cmake;3.22.1'
+          # Let Android Gradle select its precise platform and build tools packages.
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
           df -h .
       - name: Load optional Firebase configuration on main
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
