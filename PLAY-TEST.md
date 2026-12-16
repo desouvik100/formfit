@@ -36,10 +36,12 @@ node --experimental-vm-modules --test checks/release.cjs
 The checks need installed packages. Use npm.cmd ci if dependencies are missing. Keep your Android Firebase file at frontend/google-services.json. The local builder uses a temporary copy with fresh dependencies and Android files. It leaves your working Android project untouched. The play-test profile uses the DocSahayak Render API. For a build without online tools, run node scripts/play-bundle.cjs --offline-tools instead. The builder deliberately ignores .env files.
 
 ```powershell
-node scripts/play-bundle.cjs
+node scripts/play-bundle.cjs --with-apk
 ```
 
-The output is frontend/dist/DocSahayak-test-unsigned.aab. Test ads only. Local version code 1 is intended for the first upload. Increment android.versionCode before subsequent uploads. An unsigned bundle cannot go to Play.
+The standalone test installer is `frontend/dist/DocSahayak.apk`. This release APK includes the JS bundle and runs with Metro stopped. Its local test key lives in `$HOME/.android/docsahayak-qa`. Keep this folder private and separate from the Play upload key. If the existing debug or Play installation has a different signature, use a spare phone or back up app-only files before removing the old installation. Uninstalling erases app data. Install with `adb install -r .\dist\DocSahayak.apk` from frontend. Test after disconnecting the computer. Word tools still need internet. Both test builds have ads and checkout disabled. Use a debug build for test ads.
+
+The Play test output is frontend/dist/DocSahayak-test-unsigned.aab. Local version code 1 is intended for the first upload. Increment android.versionCode before subsequent uploads. An unsigned bundle cannot go to Play.
 
 ## Signing
 
@@ -70,6 +72,15 @@ Use non-personal sample files. Verify the final file by opening it in another vi
 - Make a two-image PDF, reorder, merge, split and inspect. Try compression on an already compressed PDF. Verify image exports as PNG, JPG and ZIP.
 - Check scan, OCR, background removal, batch processing, masking, watermark, signing and password tools. Try cancellation, a malformed file and low storage.
 - Verify Word conversion consent, download, a scan without selectable text, Hindi and Bengali, loss of network and recovery after a cold start.
-- Verify Downloads/DocSahayak and private mode. Restart with Metro stopped. Check that purchases are unavailable and only test ads appear.
+- Verify Downloads/DocSahayak and private mode. Restart with Metro stopped. Check that purchases are unavailable and no ads appear in the play-test build.
 
 With a phone connected over ADB, run node scripts/capture-play.cjs from frontend and follow the prompts. Check each image for personal information, notification banners, test ads and debug controls. The supplied web-rendered drafts illustrate framing only. Replace them with captures of the final Android build.
+
+
+## First Play upload
+
+Deploy the site from the repository root with `npx.cmd --yes firebase-tools@15.40.0 deploy --only hosting --project docsahayak-78d8a`. Open https://docsahayak-78d8a.web.app/privacy and /terms. Check /app-ads.txt before linking AdMob. Confirm your developer name, support address, processing locations and retention settings before publishing.
+
+In Play Console create a free Android app called DocSahayak. Use Productivity, upload real screenshots and complete App content including Data safety, audience, ads, content rating and app access accurately for the distributed versions. Use Play App Signing. Upload the signed test AAB under Testing → Closed testing → Create new release and share the opt-in link with testers after rollout. Internal testing is optional and does not replace the closed test. Check the dashboard for eligibility and apply for production access after the required test.
+
+For public release, increase versionCode and use the production profile with the same upload key. Confirm the production API, privacy controls and ad settings on a registered test device. Production uses live ad IDs. Do not interact with live ads. Leave checkout disabled until purchase verification and restoration have been tested.
