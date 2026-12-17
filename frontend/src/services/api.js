@@ -22,8 +22,28 @@ export const DEFAULT_CONFIG = getDefaultConfig();
 /**
  * Timeout-guarded fetch
  */
+function checkCancelled(signal) {
+  if (signal?.aborted) throw new Error('Conversion cancelled.');
+}
+
+function waitForNextPoll(signal) {
+  checkCancelled(signal);
+  return new Promise(resolve => {
+    const timer = setTimeout(done, 2000);
+    function done() {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    }
+    signal?.addEventListener('abort', done);
+  });
+}
+
 const fetchWithTimeout = async (url, options = {}, timeoutMs = 15000) => {
+  checkCancelled(options.signal);
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  options.signal?.addEventListener('abort', cancel);
   const id = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
@@ -36,11 +56,10 @@ const fetchWithTimeout = async (url, options = {}, timeoutMs = 15000) => {
         ...(options.headers || {}),
       },
     });
-    clearTimeout(id);
     return response;
-  } catch (error) {
+  } finally {
     clearTimeout(id);
-    throw error;
+    options.signal?.removeEventListener('abort', cancel);
   }
 };
 
@@ -191,6 +210,7 @@ const uploadDocumentMultipart = async ({
   fileName = 'document.pdf',
   mimeType = 'application/pdf',
   defaultExt = '.pdf',
+  signal,
   headers = {},
 }) => {
   if (!BACKEND_URL) throw new Error('Online conversion unavailable.');
@@ -202,12 +222,14 @@ const uploadDocumentMultipart = async ({
   let tempCopyUri = null;
 
   try {
+    checkCancelled(signal);
     const staged = await stageReadableFileForUpload(fileUri, ext, true);
     uploadUri = staged.uri;
     if (staged.isTemp) {
       tempCopyUri = staged.uri;
     }
 
+    checkCancelled(signal);
     const uploadType =
       FileSystem.FileSystemUploadType?.MULTIPART !== undefined
         ? FileSystem.FileSystemUploadType.MULTIPART
@@ -252,6 +274,7 @@ const uploadDocumentMultipart = async ({
       const res = await fetch(endpoint, {
         method: 'POST',
         body: formData,
+        signal,
         headers: {
           Accept: 'application/json',
           ...headers,
@@ -281,7 +304,8 @@ const uploadDocumentMultipart = async ({
 export const convertPdfToDocxApi = async ({
   fileUri,
   fileName = 'document.pdf',
-  onProgress = null
+  onProgress = null,
+  signal,
 }) => {
   if (!fileUri) {
     throw new Error('File URI is required.');
@@ -298,6 +322,7 @@ export const convertPdfToDocxApi = async ({
       mimeType: 'application/pdf',
       defaultExt: '.pdf',
       headers: entitlementHeaders,
+      signal,
     });
 
     if (!ok) {
@@ -322,14 +347,15 @@ export const convertPdfToDocxApi = async ({
     }
 
     // Step 2: Poll job status
-    const result = await pollConversionJob(jobId, statusUrl, onProgress);
+    const result = await pollConversionJob(jobId, statusUrl, onProgress, signal);
+    checkCancelled(signal);
 
     // Step 3: Download converted file
     if (onProgress) {
       onProgress({ stage: 'downloading', message: 'Downloading converted document...' });
     }
 
-    const saved = await downloadConverted(BACKEND_URL, jobId, result, 'docx', onProgress);
+    const saved = await downloadConverted(BACKEND_URL, jobId, result, 'docx', onProgress, signal);
     onProgress?.({ stage: 'complete', message: 'Conversion complete!' });
     return {
       ...saved,
@@ -356,7 +382,8 @@ export const convertPdfToDocxApi = async ({
 export const convertDocxToPdfApi = async ({
   fileUri,
   fileName = 'document.docx',
-  onProgress = null
+  onProgress = null,
+  signal,
 }) => {
   if (!fileUri) {
     throw new Error('File URI is required.');
@@ -377,6 +404,7 @@ export const convertDocxToPdfApi = async ({
       mimeType: wordMime,
       defaultExt: isLegacyDoc ? '.doc' : '.docx',
       headers: entitlementHeaders,
+      signal,
     });
 
     if (!ok) {
@@ -401,14 +429,15 @@ export const convertDocxToPdfApi = async ({
     }
 
     // Step 2: Poll job status
-    const result = await pollConversionJob(jobId, statusUrl, onProgress);
+    const result = await pollConversionJob(jobId, statusUrl, onProgress, signal);
+    checkCancelled(signal);
 
     // Download converted file
     if (onProgress) {
       onProgress({ stage: 'downloading', message: 'Downloading converted PDF...' });
     }
 
-    const saved = await downloadConverted(BACKEND_URL, jobId, result, 'pdf', onProgress);
+    const saved = await downloadConverted(BACKEND_URL, jobId, result, 'pdf', onProgress, signal);
     onProgress?.({ stage: 'complete', message: 'Conversion complete!' });
     return {
       ...saved,
@@ -429,20 +458,23 @@ export const convertDocxToPdfApi = async ({
 /**
  * Poll conversion job status until completed or failed
  */
-const pollConversionJob = async (jobId, statusUrl, onProgress = null) => {
+const pollConversionJob = async (jobId, statusUrl, onProgress = null, signal) => {
   const maxAttempts = 60; // 60 attempts * 2 seconds = 2 minutes max
   let attempts = 0;
 
   const deadline = Date.now()+120000;
   while (attempts < maxAttempts && Date.now()<deadline) {
+    checkCancelled(signal);
     attempts++;
 
     try {
       const statusRes = await fetchWithTimeout(`${BACKEND_URL}${statusUrl}`, {
+        signal,
         headers: { 'Accept': 'application/json' },
       }, Math.min(10000,deadline-Date.now()));
 
       const statusJson = await statusRes.json();
+      checkCancelled(signal);
 
       if (!statusRes.ok) {
         if (statusRes.status === 404) {
@@ -477,9 +509,10 @@ const pollConversionJob = async (jobId, statusUrl, onProgress = null) => {
       }
 
       // Wait 2 seconds before next poll
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      await waitForNextPoll(signal);
 
     } catch (err) {
+      checkCancelled(signal);
       if (err.isFatalConversionError) {
         throw err;
       }
@@ -492,7 +525,7 @@ const pollConversionJob = async (jobId, statusUrl, onProgress = null) => {
         throw err;
       }
       // For transient network errors, continue polling
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      await waitForNextPoll(signal);
     }
   }
 

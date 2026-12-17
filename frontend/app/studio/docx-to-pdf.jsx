@@ -117,11 +117,12 @@ export default function DocxToPdfScreen() {
   };
 
   const uploadLock = React.useRef(false);
+  const activeConversion = React.useRef(null);
   const mounted = React.useRef(true);
   useEffect(() => {
     mounted.current=true;
     warmup();
-    return () => { mounted.current=false; };
+    return () => { mounted.current=false; activeConversion.current?.abort(); };
   }, []);
   const handleConvert = async () => {
     if (uploadLock.current) return;
@@ -132,8 +133,9 @@ export default function DocxToPdfScreen() {
 
     try {
       uploadLock.current=true;
+      if (!(await confirmUpload(selectedFile.name)) || !mounted.current) return;
+      activeConversion.current = new AbortController();
       setIsConverting(true);
-      if (!(await confirmUpload(selectedFile.name))) return;
       setConversionProgress({stage:'connecting',message:'Starting the converter. This may take a minute. No file sent yet.'});
       if (!(await warmup())) throw new Error('Server unavailable. No file sent. Please try again.');
       if (!mounted.current) return;
@@ -142,11 +144,13 @@ export default function DocxToPdfScreen() {
       const result = await convertDocxToPdfApi({
         fileUri: selectedFile.uri,
         fileName: selectedFile.name,
+        signal: activeConversion.current.signal,
         onProgress: (progress) => {
-          setConversionProgress(progress);
+          if (mounted.current) setConversionProgress(progress);
         },
       });
 
+      if (!mounted.current) return;
       setConversionProgress({ stage: 'saving', message: 'Saving to My files…' });
 
       const entry = await addRecentFile({
@@ -158,6 +162,7 @@ export default function DocxToPdfScreen() {
         format: 'pdf',
       });
 
+      if (!mounted.current) return;
       setConversionProgress(null);
       setConversionResult({ ...result, ...entry });
       Alert.alert(
@@ -171,11 +176,13 @@ export default function DocxToPdfScreen() {
           ]
         );
     } catch (err) {
+      if (!mounted.current) return;
       setConversionProgress(null);
       Alert.alert('Conversion Failed', err.message || 'Unable to convert Word document.');
     } finally {
       uploadLock.current=false;
-      setIsConverting(false);
+      activeConversion.current = null;
+      if (mounted.current) setIsConverting(false);
     }
   };
 

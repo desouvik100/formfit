@@ -354,6 +354,17 @@ const HIGHLIGHT_COLOR_MAP = {
  * Parse a .docx binary Uint8Array cleanly into HTML + warnings metadata on-device.
  */
 export const parseDocxToHtml = (bytes, options = {}) => {
+  try {
+    return renderDocx(bytes, options);
+  } catch (err) {
+    if (err?.code === 'ZIP_TOO_LARGE') {
+      throw createDocError('FILE_TOO_LARGE', 'Document too large', 'Try a smaller Word document or open it in another app.');
+    }
+    throw err;
+  }
+};
+
+function renderDocx(bytes, options) {
   const { isDark = false } = options;
 
   if (!(bytes instanceof Uint8Array) || bytes.length < 16) {
@@ -401,6 +412,7 @@ export const parseDocxToHtml = (bytes, options = {}) => {
   try {
     zip = readZipArchive(bytes);
   } catch (err) {
+    if (err?.code === 'ZIP_TOO_LARGE') throw err;
     if (err?.code === 'ZIP_ENCRYPTED') {
       throw createDocError(
         'PASSWORD_PROTECTED',
@@ -438,7 +450,8 @@ export const parseDocxToHtml = (bytes, options = {}) => {
   let docXmlText = '';
   try {
     docXmlText = docEntry.getText();
-  } catch {
+  } catch (err) {
+    if (err?.code === 'ZIP_TOO_LARGE') throw err;
     throw createDocError(
       'CORRUPTED_FILE',
       'Unreadable document content',

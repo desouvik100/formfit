@@ -350,3 +350,27 @@ describe('PurchaseVerification Model', () => {
     expect(found.isActive).toBe(true);
   });
 });
+
+test('document entitlement uses only recent verified records without starting Play verification', async () => {
+  const { checkEntitlement } = await import('../../src/services/premiumService.js');
+  const productId = 'docsahayak_premium_monthly';
+  const record = {
+    packageName: 'com.souvikde.docsahayak', productType: 'subs', productId,
+    lastChecked: new Date(), googleResponse: { acknowledgementState: 1 },
+  };
+  const lookup = jest.spyOn(PurchaseVerification, 'findActiveVerification')
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ ...record, lastChecked: new Date(0) })
+    .mockResolvedValueOnce(record);
+  const writes = jest.spyOn(PurchaseVerification, 'findOneAndUpdate');
+  try {
+    const check = () => checkEntitlement('test-cache-only-token', productId);
+    expect((await check()).isPremium).toBe(false);
+    expect((await check()).isPremium).toBe(false);
+    expect((await check()).isPremium).toBe(true);
+    expect(writes).not.toHaveBeenCalled();
+  } finally {
+    lookup.mockRestore();
+    writes.mockRestore();
+  }
+});

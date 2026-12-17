@@ -7,7 +7,7 @@ import { formatRateLimitError } from '../utils/responseFormatter.js';
 
 /**
  * Rate limiter for document conversions
- * Free tier: 3 conversions per hour
+ * Free tier: 6 conversions per hour
  * Premium tier: 10 conversions per hour
  */
 export const conversionRateLimiter = rateLimit({
@@ -22,13 +22,13 @@ export const conversionRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: false,
-  message: 'Conversion rate limit exceeded. Free tier: 3/hour, Premium: 10/hour.',
+  message: 'Conversion rate limit exceeded. Free tier: 6/hour, Premium: 10/hour.',
   handler: (req, res) => {
     const isPremium = req.user?.isPremium || false;
     const retryAfter = 3600; // 1 hour
     
     return formatRateLimitError(res, retryAfter, {
-      limit: isPremium ? 10 : 3,
+      limit: isPremium ? 10 : 6,
       windowMs: 3600000,
       isPremium
     });

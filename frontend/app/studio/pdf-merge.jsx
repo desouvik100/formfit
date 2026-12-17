@@ -33,7 +33,10 @@ export default function PdfMergeScreen() {
   const [isMerging, setIsMerging] = useState(false);
   const [mergedResult, setMergedResult] = useState(null);
 
+  const actionLock = React.useRef(false);
   const handlePickPdfs = async () => {
+    if (actionLock.current) return;
+    actionLock.current = true;
     try {
       const selected = await pickPdfFiles(true);
       if (selected && selected.length > 0) {
@@ -45,15 +48,21 @@ export default function PdfMergeScreen() {
           const info = await inspectPdfDocument(f.uri, { strict: true, maxBytes: 50 * 1024 * 1024 });
           detailed.push({ ...f, pageCount: info.pageCount, sizeBytes: info.sizeBytes || f.sizeBytes });
         }
+        if ([...pdfFiles, ...detailed].reduce((sum, f) => sum + f.sizeBytes, 0) > 50 * 1024 * 1024) {
+          throw new Error('Merge up to 50 MB at once. Select fewer files.');
+        }
         setPdfFiles((prev) => [...prev, ...detailed]);
         setMergedResult(null);
       }
     } catch (err) {
       Alert.alert('Selection Error', err.message);
+    } finally {
+      actionLock.current = false;
     }
   };
 
   const handleMove = (index, direction) => {
+    if (actionLock.current) return;
     const target = index + direction;
     if (target < 0 || target >= pdfFiles.length) return;
     setPdfFiles((prev) => {
@@ -67,6 +76,7 @@ export default function PdfMergeScreen() {
   };
 
   const handleRemove = (index) => {
+    if (actionLock.current) return;
     setPdfFiles((prev) => prev.filter((_, i) => i !== index));
     setMergedResult(null);
   };
@@ -77,6 +87,8 @@ export default function PdfMergeScreen() {
       return;
     }
 
+    if (actionLock.current) return;
+    actionLock.current = true;
     try {
       setIsMerging(true);
       const result = await mergePdfDocuments(pdfFiles.map((f) => f.uri));
@@ -84,6 +96,7 @@ export default function PdfMergeScreen() {
     } catch (err) {
       Alert.alert('Merge Failed', err.message || 'Unable to merge PDF documents.');
     } finally {
+      actionLock.current = false;
       setIsMerging(false);
     }
   };
@@ -91,6 +104,8 @@ export default function PdfMergeScreen() {
   const handleSaveAndShare = async (doShare = false) => {
     if (!mergedResult) return;
 
+    if (actionLock.current) return;
+    actionLock.current = true;
     try {
       const saved = await saveExportedFile(mergedResult.uri, 'docsahayak_merged', 'pdf');
 
@@ -113,6 +128,8 @@ export default function PdfMergeScreen() {
 
     } catch (err) {
       Alert.alert('Save Failed', err.message);
+    } finally {
+      actionLock.current = false;
     }
   };
 
@@ -138,7 +155,7 @@ export default function PdfMergeScreen() {
         showBack
         rightAction={
           pdfFiles.length > 0 ? (
-            <TouchableOpacity onPress={() => setPdfFiles([])} style={styles.clearBtn}>
+            <TouchableOpacity onPress={() => { if (!actionLock.current) { setPdfFiles([]); setMergedResult(null); } }} style={styles.clearBtn}>
               <Ionicons name="trash-outline" size={20} color={theme.danger} />
             </TouchableOpacity>
           ) : null

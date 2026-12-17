@@ -335,7 +335,10 @@ export const mergePdfDocuments = async (pdfUris = []) => {
   let totalBytes = 0;
   for (const input of pdfUris) {
     const info = await FileSystem.getInfoAsync(typeof input === 'string' ? input : input.uri);
-    totalBytes += info.size || 0;
+    if (!Number.isSafeInteger(info.size) || info.size <= 0) {
+      throw new Error('Cannot verify PDF size. Save a local copy and select it again.');
+    }
+    totalBytes += info.size;
     if (totalBytes > 50 * 1024 * 1024) throw new Error('Merge up to 50 MB at once. Select fewer files.');
   }
   const mergedDoc = await PDFDocument.create();

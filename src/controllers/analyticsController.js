@@ -15,11 +15,18 @@ const analyticsSchema = z.object({
   platform: z.enum(['android', 'ios', 'web', 'backend', 'unknown']).optional(),
   appVersion: z.string().trim().max(32).optional(),
   isPremium: z.boolean().optional(),
-  metadata: z.record(z.any()).optional()
+  metadata: z.record(
+    z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/),
+    z.union([z.string().max(160), z.number().finite(), z.boolean(), z.null()])
+  ).refine(value => Object.keys(value).length <= 16, 'Too many metadata fields').optional()
 });
 
 export const trackEvent = async (req, res, next) => {
   try {
+    // Bound validation work as well as persisted event size.
+    if (Number(req.get('content-length')) > 8192 || Buffer.byteLength(JSON.stringify(req.body ?? {})) > 8192) {
+      return formatError(res, 413, 'Analytics payload too large', ERROR_CODES.VALIDATION_ERROR);
+    }
     const parsed = analyticsSchema.safeParse(req.body);
     if (!parsed.success) {
       return formatError(

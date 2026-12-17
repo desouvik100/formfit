@@ -30,11 +30,13 @@ export async function createConversionJob(file, conversionType, maxSizeBytes) {
     conversions.enqueue(async () => {
       const options = await ready;
       if (!options) return;
+      let completed = false;
       try {
-        await processConversionJob(jobId, options);
+        completed = await processConversionJob(jobId, options);
       } finally {
         // The source is no longer needed once conversion ends, including failures.
-        const cleanup = await deleteJobFiles(file.path, null);
+        const cleanup = await deleteJobFiles(file.path, completed ? null : outputInfo.fullPath);
+        if (!cleanup.outputDeleted) logger.warn('Partial output cleanup deferred');
         if (!cleanup.inputDeleted) logger.warn('Source cleanup deferred to scheduled cleanup');
       }
     }).catch(error => logger.error('Background conversion failed', error));
@@ -172,6 +174,7 @@ async function processConversionJob(jobId, options = {}) {
     }
 
     logger.info('Conversion completed');
+    return true;
 
   } catch (error) {
     logger.error('Conversion failed for job');
@@ -186,7 +189,9 @@ async function processConversionJob(jobId, options = {}) {
         const updates = {
           status: 'failed',
           // Keep internal paths and converter diagnostics out of public job responses.
-          errorMessage: error.message === 'OCR busy' ? 'Scan reader is busy. Try again shortly.'
+          errorMessage: error.message === 'Conversion needs LibreOffice to preserve these characters. Please retry later.'
+            ? 'The server cannot preserve all characters right now. Try again later.'
+            : error.message === 'OCR busy' ? 'Scan reader is busy. Try again shortly.'
             : error.message === 'OCR unavailable' ? 'Could not process the scan. Try another PDF or retry later.'
             : /scanned|image-based/i.test(error.message) ? 'This PDF appears blank. Check the original file and try again.'
             : /password|encrypted/i.test(error.message) ? 'Unlock the document before converting.'

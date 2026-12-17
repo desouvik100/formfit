@@ -37,13 +37,13 @@ export const corsMiddleware = cors({
       return callback(null, true);
     }
 
-    if (config.cors.origins.includes(origin) || config.cors.origins.includes('*')) {
+    if (origin !== '*' && config.cors.origins.includes(origin)) {
       callback(null, true);
     } else {
-      callback(new Error('Not allowed by CORS'));
+      callback(null, false);
     }
   },
-  credentials: true,
+  credentials: false,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Purchase-Token', 'X-Product-Id']
 });
