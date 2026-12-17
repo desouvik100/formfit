@@ -1,11 +1,12 @@
 import { showSaved } from '../../src/services/downloads';
 import { BACKEND_URL } from '../../src/config/api';
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
   Image,
   TouchableOpacity,
   Alert,
@@ -18,12 +19,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../../src/context/ThemeContext';
 import { useStorage } from '../../src/context/StorageContext';
 import { convertImagesToPdf } from '../../src/services/pdfEngine';
-import { saveExportedFile, shareFile, viewPdfDocument } from '../../src/utils/fileUtils';
+import { saveExportedFile, shareFile } from '../../src/utils/fileUtils';
 import Header from '../../src/components/common/Header';
-import { shadows, radius } from '../../src/theme';
+import { shadows } from '../../src/theme';
 
 export default function PdfStudioScreen() {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const { addRecentFile, autoDownload } = useStorage();
   const router = useRouter();
 
@@ -31,10 +32,25 @@ export default function PdfStudioScreen() {
   const [pageSize, setPageSize] = useState('A4'); // 'A4' | 'Letter'
   const [orientation, setOrientation] = useState('portrait'); // 'portrait' | 'landscape'
   const [marginMm, setMarginMm] = useState(10);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const operation = useRef(null);
+  const [busy, setBusy] = useState(null);
+  const [page, setPage] = useState(0);
+  const isGenerating = busy === 'generate';
+  const scroll = useRef(null);
+  const start = task => {
+    if (operation.current) return false;
+    operation.current = task;
+    setBusy(task);
+    return true;
+  };
+  const finish = () => {
+    operation.current = null;
+    setBusy(null);
+  };
   const [generatedPdf, setGeneratedPdf] = useState(null);
 
   const handlePickImages = async () => {
+    if (!start('pick')) return;
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
@@ -54,15 +70,19 @@ export default function PdfStudioScreen() {
       }
     } catch (err) {
       Alert.alert('Selection Error', err.message);
+    } finally {
+      finish();
     }
   };
 
   const handleRemoveImage = (index) => {
+    if (operation.current) return;
     setSelectedImages((prev) => prev.filter((_, i) => i !== index));
     setGeneratedPdf(null);
   };
 
   const handleMovePage = (index, direction) => {
+    if (operation.current) return;
     const targetIdx = index + direction;
     if (targetIdx < 0 || targetIdx >= selectedImages.length) return;
 
@@ -82,10 +102,13 @@ export default function PdfStudioScreen() {
       return;
     }
 
+    if (!start('generate')) return;
     try {
-      setIsGenerating(true);
+      setGeneratedPdf(null);
+      setPage(0);
       const result = await convertImagesToPdf({
-        images: selectedImages.map((img) => img.uri),
+        images: selectedImages,
+        onProgress: current => setPage(current),
         pageSize,
         orientation,
         marginMm,
@@ -96,12 +119,12 @@ export default function PdfStudioScreen() {
     } catch (err) {
       Alert.alert('PDF Generation Failed', err.message || 'Unable to build PDF.');
     } finally {
-      setIsGenerating(false);
+      finish();
     }
   };
 
   const handleSaveAndShare = async (doShare = false) => {
-    if (!generatedPdf) return;
+    if (!generatedPdf || !start(doShare ? 'share' : 'save')) return;
 
     try {
       const saved = await saveExportedFile(generatedPdf.uri, 'docsahayak_doc', 'pdf');
@@ -124,6 +147,8 @@ export default function PdfStudioScreen() {
 
     } catch (err) {
       Alert.alert('Save Failed', err.message);
+    } finally {
+      finish();
     }
   };
 
@@ -143,16 +168,16 @@ export default function PdfStudioScreen() {
       {/* Editorial Header */}
       <Header
         hasConversionInput={selectedImages.length > 0}
-        title="Images to PDF"
-        subtitle="Build, reorder & export PDF"
+        title="PDF tools"
+        subtitle="Create, convert and organize PDFs"
         showBack
       />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.toolsGrid}>
-          {/* 1. Images to PDF */}
+          {/* 1. Photos to PDF */}
           <TouchableOpacity
-            onPress={handlePickImages}
+            disabled={!!busy} onPress={handlePickImages}
             activeOpacity={0.85}
             style={[
               styles.toolCard,
@@ -162,8 +187,8 @@ export default function PdfStudioScreen() {
             <View style={[styles.toolIconBox, { backgroundColor: '#FFE4E6' }]}>
               <Ionicons name="images" size={20} color="#E11D48" />
             </View>
-            <Text style={[styles.toolTitle, { color: theme.text }]}>Images to PDF</Text>
-            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Photos to PDF</Text>
+            <Text style={[styles.toolTitle, { color: theme.text }]}>Photos to PDF</Text>
+            <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Choose photos</Text>
           </TouchableOpacity>
 
           {!!BACKEND_URL && (<>
@@ -203,7 +228,7 @@ export default function PdfStudioScreen() {
             <View style={[styles.toolIconBox, { backgroundColor: '#E0E7FF' }]}>
               <Ionicons name="layers" size={20} color="#4F46E5" />
             </View>
-            <Text style={[styles.toolTitle, { color: theme.text }]}>Merge PDF</Text>
+            <Text style={[styles.toolTitle, { color: theme.text }]}>Merge PDFs</Text>
             <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Combine files</Text>
           </TouchableOpacity>
 
@@ -220,28 +245,28 @@ export default function PdfStudioScreen() {
             <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Extract pages</Text>
           </TouchableOpacity>
 
-          {/* 6. Compress KB */}
+          {/* 6. Compress PDF */}
           <TouchableOpacity
-            onPress={() => router.push('/studio/compressor')}
+            onPress={() => router.push('/studio/pdf-compress')}
             activeOpacity={0.85}
             style={[styles.toolCard, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}
           >
             <View style={[styles.toolIconBox, { backgroundColor: '#D1FAE5' }]}>
               <Ionicons name="contract" size={20} color="#059669" />
             </View>
-            <Text style={[styles.toolTitle, { color: theme.text }]}>Compress KB</Text>
+            <Text style={[styles.toolTitle, { color: theme.text }]}>Compress PDF</Text>
             <Text style={[styles.toolSub, { color: theme.textSecondary }]}>Reduce file size</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionTitleText, { color: theme.text }]}>
-            Images to PDF ({selectedImages.length})
+            Photos to PDF ({selectedImages.length})
           </Text>
           {selectedImages.length > 0 && (
-            <TouchableOpacity onPress={handlePickImages} style={styles.addMoreBtn}>
+            <TouchableOpacity disabled={!!busy} onPress={handlePickImages} style={styles.addMoreBtn}>
               <Ionicons name="add" size={15} color={theme.primary} />
-              <Text style={[styles.addMoreText, { color: theme.primary }]}>Add Photos</Text>
+              <Text style={[styles.addMoreText, { color: theme.primary }]}>Add photos</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -251,80 +276,89 @@ export default function PdfStudioScreen() {
             <View style={[styles.dropZoneIconBox, { backgroundColor: theme.badgeBg }]}>
               <Ionicons name="images-outline" size={30} color={theme.primary} />
             </View>
-            <Text style={[styles.dropZoneTitle, { color: theme.text }]}>Add Photos to Build PDF</Text>
+            <Text style={[styles.dropZoneTitle, { color: theme.text }]}>Create a PDF from photos</Text>
             <Text style={[styles.dropZoneSubtitle, { color: theme.textSecondary }]}>
-              Combine multiple photos into one clean PDF.
+              Choose photos, arrange the pages and set margins.
             </Text>
 
             <TouchableOpacity
-              onPress={handlePickImages}
+              disabled={!!busy} onPress={handlePickImages}
               style={[styles.primaryActionBtn, { backgroundColor: theme.primary }]}
               activeOpacity={0.85}
             >
               <Ionicons name="add" size={18} color="#FFFFFF" />
-              <Text style={styles.primaryActionBtnText}>Select Photos</Text>
+              <Text style={styles.primaryActionBtnText}>Choose photos</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <View>
             {/* Pages Horizontal Reel */}
-            <ScrollView
+            <FlatList
+              data={selectedImages}
               horizontal
+              initialNumToRender={4}
+              maxToRenderPerBatch={4}
+              windowSize={5}
+              keyExtractor={(item, index) => String(index)}
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.pagesScrollReel}
-            >
-              {selectedImages.map((img, idx) => (
+              renderItem={({ item: img, index: idx }) => (
                 <View
-                  key={idx}
                   style={[styles.pageReelCard, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}
                 >
-                  <Image source={{ uri: img.uri }} style={styles.pageThumb} resizeMode="cover" />
+                  <Image resizeMethod="resize" source={{ uri: img.uri }} style={styles.pageThumb} resizeMode="cover" />
                   <View style={styles.pageNumberBadge}>
                     <Text style={styles.pageNumberText}>Page {idx + 1}</Text>
                   </View>
                   <View style={styles.pageControlsRow}>
                     <TouchableOpacity
+                      accessibilityRole="button" accessibilityLabel={`Move page ${idx + 1} earlier`}
                       onPress={() => handleMovePage(idx, -1)}
-                      disabled={idx === 0}
+                      disabled={!!busy || idx === 0}
                       style={[styles.pageMoveBtn, idx === 0 && { opacity: 0.3 }]}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <Ionicons name="arrow-back" size={13} color={theme.text} />
+                      <Ionicons name="arrow-back" size={17} color={theme.text} />
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      onPress={() => handleRemoveImage(idx)}
+                      accessibilityRole="button" accessibilityLabel={`Remove page ${idx + 1}`}
+                      disabled={!!busy} onPress={() => handleRemoveImage(idx)}
                       style={styles.pageMoveBtn}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <Ionicons name="trash-outline" size={13} color="#DC2626" />
+                      <Ionicons name="trash-outline" size={17} color={theme.danger} />
                     </TouchableOpacity>
 
                     <TouchableOpacity
+                      accessibilityRole="button" accessibilityLabel={`Move page ${idx + 1} later`}
                       onPress={() => handleMovePage(idx, 1)}
-                      disabled={idx === selectedImages.length - 1}
+                      disabled={!!busy || idx === selectedImages.length - 1}
                       style={[styles.pageMoveBtn, idx === selectedImages.length - 1 && { opacity: 0.3 }]}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <Ionicons name="arrow-forward" size={13} color={theme.text} />
+                      <Ionicons name="arrow-forward" size={17} color={theme.text} />
                     </TouchableOpacity>
                   </View>
                 </View>
-              ))}
-            </ScrollView>
+              )}
+            />
 
             {/* Layout Configuration Card */}
             <View style={[styles.settingsCard, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
-              <Text style={[styles.settingsCardTitle, { color: theme.text }]}>Document Page Setup</Text>
+              <Text style={[styles.settingsCardTitle, { color: theme.text }]}>Page setup</Text>
 
               {/* Page Size Segment */}
               <View style={styles.settingRow}>
-                <Text style={[styles.settingLabel, { color: theme.textSecondary }]}>Page Standard</Text>
+                <Text style={[styles.settingLabel, { color: theme.textSecondary }]}>Paper size</Text>
                 <View style={[styles.segmentedGroup, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}>
                   {['A4', 'Letter'].map((sz) => (
                     <TouchableOpacity
                       key={sz}
-                      onPress={() => setPageSize(sz)}
+                      accessibilityRole="radio" accessibilityState={{ checked: pageSize === sz }}
+                      disabled={!!busy}
+                      onPress={() => {
+                        if (operation.current || pageSize === sz) return;
+                        setPageSize(sz);
+                        setGeneratedPdf(null);
+                      }}
                       style={[
                         styles.segmentBtn,
                         pageSize === sz && [styles.segmentBtnActive, { backgroundColor: theme.primary }],
@@ -350,7 +384,13 @@ export default function PdfStudioScreen() {
                   {['portrait', 'landscape'].map((ori) => (
                     <TouchableOpacity
                       key={ori}
-                      onPress={() => setOrientation(ori)}
+                      accessibilityRole="radio" accessibilityState={{ checked: orientation === ori }}
+                      disabled={!!busy}
+                      onPress={() => {
+                        if (operation.current || orientation === ori) return;
+                        setOrientation(ori);
+                        setGeneratedPdf(null);
+                      }}
                       style={[
                         styles.segmentBtn,
                         orientation === ori && [styles.segmentBtnActive, { backgroundColor: theme.primary }],
@@ -380,7 +420,13 @@ export default function PdfStudioScreen() {
                   ].map((m) => (
                     <TouchableOpacity
                       key={m.val}
-                      onPress={() => setMarginMm(m.val)}
+                      accessibilityRole="radio" accessibilityState={{ checked: marginMm === m.val }}
+                      disabled={!!busy}
+                      onPress={() => {
+                        if (operation.current || marginMm === m.val) return;
+                        setMarginMm(m.val);
+                        setGeneratedPdf(null);
+                      }}
                       style={[
                         styles.segmentBtn,
                         marginMm === m.val && [styles.segmentBtnActive, { backgroundColor: theme.primary }],
@@ -402,20 +448,20 @@ export default function PdfStudioScreen() {
               {/* Primary Generate Button */}
               <TouchableOpacity
                 onPress={handleGeneratePdf}
-                disabled={isGenerating}
+                disabled={!!busy} accessibilityState={{ busy: isGenerating }}
                 activeOpacity={0.88}
                 style={[styles.primaryActionBtn, { backgroundColor: theme.primary, marginTop: 8 }]}
               >
                 {isGenerating ? (
                   <View style={styles.btnRow}>
                     <ActivityIndicator size="small" color="#FFFFFF" />
-                    <Text style={styles.primaryActionBtnText}>Building PDF Document...</Text>
+                    <Text style={styles.primaryActionBtnText}>{page ? `Processing page ${page} of ${selectedImages.length}…` : 'Preparing PDF…'}</Text>
                   </View>
                 ) : (
                   <View style={styles.btnRow}>
                     <Ionicons name="document-text-outline" size={17} color="#FFFFFF" />
                     <Text style={styles.primaryActionBtnText}>
-                      Build {selectedImages.length} Page PDF
+                      Create PDF
                     </Text>
                   </View>
                 )}
@@ -424,15 +470,15 @@ export default function PdfStudioScreen() {
 
             {/* Generated Output Card */}
             {generatedPdf && (
-              <View style={[styles.resultCard, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
+              <View onLayout={() => scroll.current?.scrollToEnd({ animated: false })} style={[styles.resultCard, { backgroundColor: theme.surface, borderColor: theme.cardBorder }]}>
                 <View style={styles.resultHeader}>
                   <View style={[styles.checkIconBox, { backgroundColor: theme.successBg }]}>
                     <Ionicons name="checkmark-done" size={18} color={theme.success} />
                   </View>
                   <View style={{ flex: 1, marginLeft: 10 }}>
-                    <Text style={[styles.resultTitle, { color: theme.text }]}>PDF Generated Successfully</Text>
+                    <Text style={[styles.resultTitle, { color: theme.text }]}>PDF ready</Text>
                     <Text style={[styles.resultSubtitle, { color: theme.textSecondary }]}>
-                      {generatedPdf.pageCount} Pages • {generatedPdf.sizeFormatted} • Offline
+                      {generatedPdf.pageCount} {generatedPdf.pageCount === 1 ? 'page' : 'pages'} • {generatedPdf.sizeFormatted} • Offline
                     </Text>
                   </View>
                 </View>
@@ -444,27 +490,27 @@ export default function PdfStudioScreen() {
                   style={[styles.viewPdfActionBtn, { backgroundColor: '#E11D48' }]}
                 >
                   <Ionicons name="eye-outline" size={17} color="#FFFFFF" />
-                  <Text style={styles.viewPdfActionBtnText}>View & Read PDF</Text>
+                  <Text style={styles.viewPdfActionBtnText}>Preview PDF</Text>
                 </TouchableOpacity>
 
                 {/* Save & Share */}
                 <View style={styles.actionButtonsRow}>
                   <TouchableOpacity
-                    onPress={() => handleSaveAndShare(false)}
+                    disabled={!!busy} onPress={() => handleSaveAndShare(false)}
                     activeOpacity={0.8}
                     style={[styles.saveBtn, { backgroundColor: theme.primary }]}
                   >
                     <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>{autoDownload ? 'Download' : 'Save in DocSahayak'}</Text>
+                    <Text style={styles.saveBtnText}>{busy === 'save' ? 'Saving…' : autoDownload ? 'Download' : 'Save in DocSahayak'}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    onPress={() => handleSaveAndShare(true)}
+                    disabled={!!busy} onPress={() => handleSaveAndShare(true)}
                     activeOpacity={0.8}
                     style={[styles.shareBtn, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}
                   >
                     <Ionicons name="share-social-outline" size={17} color={theme.text} />
-                    <Text style={[styles.shareBtnText, { color: theme.text }]}>Share</Text>
+                    <Text style={[styles.shareBtnText, { color: theme.text }]}>{busy === 'share' ? 'Sharing…' : 'Share'}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -612,7 +658,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   pageReelCard: {
-    width: 110,
+    width: 146,
     borderRadius: 12,
     borderWidth: 1,
     overflow: 'hidden',
@@ -620,7 +666,7 @@ const styles = StyleSheet.create({
     ...shadows.subtle,
   },
   pageThumb: {
-    width: 110,
+    width: '100%',
     height: 130,
     backgroundColor: '#0F172A',
   },
@@ -641,11 +687,10 @@ const styles = StyleSheet.create({
   pageControlsRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingVertical: 6,
     backgroundColor: 'rgba(0, 0, 0, 0.03)',
   },
   pageMoveBtn: {
-    padding: 2,
+    width: 48, height: 48, alignItems: 'center', justifyContent: 'center',
   },
 
   // Settings Card

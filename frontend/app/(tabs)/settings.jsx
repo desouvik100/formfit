@@ -23,7 +23,7 @@ const modes = [{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' 
 function Group({ label, children }) {
   const { theme } = useTheme();
   return <View>
-    <Text style={[s.heading, { color: theme.textSecondary }]}>{label}</Text>
+    <Text accessibilityRole="header" style={[s.heading, { color: theme.textSecondary }]}>{label}</Text>
     <View style={[s.group, { backgroundColor: theme.surface, borderColor: theme.border }]}>
       {React.Children.toArray(children).map((child, i) => (
         <React.Fragment key={child.key ?? i}>
@@ -116,7 +116,7 @@ export default function SettingsScreen() {
   }
   return <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      <Text style={[s.pageTitle, { color: theme.text }]}>{t('settings')}</Text>
+      <Text accessibilityRole="header" style={[s.pageTitle, { color: theme.text }]}>{t('settings')}</Text>
       <TouchableOpacity accessibilityRole="button" activeOpacity={0.8}
         style={[s.plan, { backgroundColor: theme.surface, borderColor: theme.border }]}
         onPress={() => router.push('/premium')}>
@@ -140,7 +140,7 @@ export default function SettingsScreen() {
           <Options choices={modes} current={themeMode} select={setThemeMode} />
         </Row>
         <Row icon="language-outline" title="Language" note={['English', 'বাংলা', 'हिन्दी'][index]} {...fold('language')}>
-          <Text style={[s.note, { color: theme.textSecondary }]}>Applies to navigation and form checks.</Text>
+          <Text style={[s.note, { color: theme.textSecondary }]}>Changes navigation, home tools and selected form labels.</Text>
           <LanguagePicker />
         </Row>
         <Row icon="options-outline" title="Photo presets" action={() => router.push('/studio/presets')} />
@@ -166,13 +166,13 @@ export default function SettingsScreen() {
           } catch { Alert.alert('Could not finish cleanup', 'Try again later.'); }
         }} />
         {Platform.OS === 'android' && (__DEV__ || (tools?.analyticsEnabled && tools?.setAnalyticsEnabled)) && analytics === null && <Row icon="bar-chart-outline"
-          title="Help improve DocSahayak"
+          title="Share app analytics"
           note={analyticsError ? 'Could not read your preference. Tap to retry.'
             : !tools?.analyticsEnabled || !tools?.setAnalyticsEnabled
               ? (__DEV__ ? 'Missing native analytics support. Rebuild Android with the Firebase configuration.' : 'Unavailable in this version.')
               : 'Checking your preference…'}
           action={analyticsError ? readAnalytics : undefined} />}
-        {analytics !== null && <Row icon="bar-chart-outline" title="Help improve DocSahayak"
+        {analytics !== null && <Row icon="bar-chart-outline" title="Share app analytics"
           note="Share app usage and device details with Google Analytics for Firebase. Excludes documents and file names."
           value={analytics} change={next => tools.setAnalyticsEnabled(next).then(() => setAnalytics(next)).catch(error)} />}
         {!!BACKEND_URL && <Row icon="pulse-outline"  title="Share diagnostics"
@@ -210,8 +210,8 @@ const s = StyleSheet.create({
   note: { fontSize: 13, lineHeight: 19 },
   detail: { paddingBottom: 14, paddingTop: 2 },
   options: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  option: { flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  choice: { fontWeight: '600', fontSize: 14 },
+  option: { flexGrow: 1, flexBasis: 82, paddingHorizontal: 6, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+  choice: { textAlign: 'center', fontWeight: '600', fontSize: 14 },
   clear: { paddingVertical: 14, marginRight: 12 },
   footer: { textAlign: 'center', marginTop: 25, fontSize: 13 },
 });

@@ -15,8 +15,6 @@ import {
   Alert,
   Modal,
   TextInput,
-  Animated,
-  Easing,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -27,7 +25,6 @@ import { useTheme } from '../../src/context/ThemeContext';
 import {
   useStorage,
   getReadableExportTitle,
-  AUTO_DELETE_OPTIONS,
 } from '../../src/context/StorageContext';
 import { usePremium } from '../../src/context/PremiumContext';
 import { BACKEND_URL } from '../../src/config/api';
@@ -195,7 +192,6 @@ export default function HomeScreen() {
     recentFiles,
     refreshRecentFiles,
     removeRecentFile,
-    autoDeletePolicy,
   } = useStorage();
   const { isPremium } = usePremium();
   const router = useRouter();
@@ -218,53 +214,8 @@ export default function HomeScreen() {
   const [previewImageItem, setPreviewImageItem] = useState(null);
   const [showProSheet, setShowProSheet] = useState(false);
 
-  const proShimmer = useRef(new Animated.Value(0)).current;
-  const proAura = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!isPremium) {
-      proShimmer.setValue(0);
-      proAura.setValue(0);
-      return;
-    }
-
-    const shimmerLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(proShimmer, {
-          toValue: 1,
-          duration: 1300,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.delay(2500),
-      ])
-    );
-
-    const auraLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(proAura, {
-          toValue: 1,
-          duration: 1700,
-          easing: Easing.out(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(proAura, {
-          toValue: 0,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-        Animated.delay(900),
-      ])
-    );
-
-    shimmerLoop.start();
-    auraLoop.start();
-
-    return () => {
-      shimmerLoop.stop();
-      auraLoop.stop();
-    };
-  }, [isPremium, proShimmer, proAura]);
+  const picking = useRef(false);
+  const list = useRef(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -278,15 +229,17 @@ export default function HomeScreen() {
   };
 
   const normalizedSearch = searchQuery.trim().toLowerCase().replace(/(\d)kb/g, '$1 kb');
+  const searchSize = TARGETS.find(kb => normalizedSearch === kb + ' kb');
   const toolIndex = useMemo(() => availableTools.map(tool => ({
     tool,
     text: [t(tool.id), tool.title, tool.subtitle, tool.keywords].join(' ').toLowerCase(),
   })), [t]);
   const searchResults = useMemo(() => {
     if (!normalizedSearch) return [];
+    if (searchSize) return availableTools.filter(tool => tool.id === 'compress');
     const words = normalizedSearch.split(/\s+/);
     return toolIndex.filter(({ text }) => words.every(word => text.includes(word))).map(row => row.tool);
-  }, [normalizedSearch, toolIndex]);
+  }, [normalizedSearch, toolIndex, searchSize]);
 
   const continueRecentFiles = useMemo(() => {
     if (!normalizedSearch) return recentFiles.slice(0, 6);
@@ -320,13 +273,14 @@ export default function HomeScreen() {
   };
 
   const handleOpenDeviceFile = async () => {
+    if (picking.current) return;
+    picking.current = true;
     try {
       const res = await DocumentPicker.getDocumentAsync({
         type: [
           'application/pdf',
           'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           'application/msword',
-          '*/*',
         ],
         copyToCacheDirectory: true,
       });
@@ -343,6 +297,8 @@ export default function HomeScreen() {
       }
     } catch (err) {
       Alert.alert('Could not open file', err?.message || 'Unable to pick document.');
+    } finally {
+      picking.current = false;
     }
   };
 
@@ -378,14 +334,8 @@ export default function HomeScreen() {
     );
   };
 
-  const retentionLabel =
-    AUTO_DELETE_OPTIONS.find((o) => o.id === autoDeletePolicy)?.label || 'Off';
-
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
-      {/* ================================================================= */}
-      {/* 1. HEADER + SEARCH BAR + SUGGESTION CHIPS */}
-      {/* ================================================================= */}
       <View style={[styles.stickyHeader, { backgroundColor: theme.background }]}>
         <View style={styles.headerRow}>
           <View style={styles.brandTitleRow}>
@@ -396,97 +346,21 @@ export default function HomeScreen() {
                 isPremium && styles.brandLogoMarkPro,
               ]}
             >
-              <Image source={require('../../assets/icon.png')} style={{ width: 32, height: 32, borderRadius: 10 }} />
+              <Image accessible={false} source={require('../../assets/icon.png')} style={{ width: 32, height: 32, borderRadius: 10 }} />
             </View>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={[styles.brandTitle, { color: theme.text }]}>DocSahayak</Text>
-            {isPremium && (
-              <TouchableOpacity
-                onPress={() => setShowProSheet(true)}
-                activeOpacity={0.85}
-                style={styles.inlineProTag}
-              >
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.proShimmerBeam,
-                    {
-                      transform: [
-                        {
-                          translateX: proShimmer.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [-28, 66],
-                          }),
-                        },
-                        { rotate: '22deg' },
-                      ],
-                    },
-                  ]}
-                />
-                <MaterialCommunityIcons name="crown" size={11} color="#FBBF24" />
-                <Text style={styles.inlineProTagText}>PRO</Text>
-              </TouchableOpacity>
-            )}
           </View>
-
-          <View style={styles.headerRightActions}>
-            {!isPremium && (
-              <TouchableOpacity
-                onPress={() => setShowProSheet(true)}
-                style={[styles.headerProBtn, { backgroundColor: '#171541' }, shadows.subtle]}
-                activeOpacity={0.82}
-              >
-                <Ionicons name="sparkles" size={11} color="#FBBF24" />
-                <Text style={styles.headerProBtnText}>PRO</Text>
-              </TouchableOpacity>
-            )}
-
-            <View style={styles.avatarWrap}>
-              {isPremium && (
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.avatarProAura,
-                    {
-                      transform: [
-                        {
-                          scale: proAura.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [1, 1.28],
-                          }),
-                        },
-                      ],
-                      opacity: proAura.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.5, 0],
-                      }),
-                    },
-                  ]}
-                />
-              )}
-              <TouchableOpacity
-                onPress={() => router.push('/(tabs)/settings')}
-                style={[
-                  styles.headerAvatarBtn,
-                  { backgroundColor: isPremium ? '#171541' : theme.surface },
-                  isPremium && styles.headerAvatarBtnPro,
-                  shadows.subtle,
-                ]}
-                activeOpacity={0.78}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Ionicons
-                  name={isPremium ? 'person' : 'person-outline'}
-                  size={17}
-                  color={isPremium ? '#FBBF24' : theme.text}
-                />
-                {isPremium && (
-                  <View style={styles.avatarCrownDot}>
-                    <Ionicons name="sparkles" size={8} color="#171541" />
-                  </View>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="DocSahayak Pro"
+            onPress={() => setShowProSheet(true)} style={styles.headerProBtn}>
+            <MaterialCommunityIcons name="crown-outline" size={18} color={theme.badgeText} />
+            <Text style={[styles.headerProBtnText, { color: theme.badgeText }]}>Pro</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('openFile')}
+            onPress={handleOpenDeviceFile} activeOpacity={0.8}
+            style={[styles.openFileBtn, { backgroundColor: theme.badgeBg }]}>
+            <Ionicons name="folder-open-outline" size={18} color={theme.badgeText} />
+            {!singleColumn && <Text style={[styles.openFileBtnText, { color: theme.badgeText }]}>{t('openFile')}</Text>}
+          </TouchableOpacity>
         </View>
 
         {/* Search bar */}
@@ -499,39 +373,24 @@ export default function HomeScreen() {
             value={searchQuery}
             onFocus={() => setSearchFocused(true)}
             onBlur={() => setSearchFocused(false)}
-            onChangeText={setSearchQuery}
+            onChangeText={text => { setSearchQuery(text); list.current?.scrollTo({ y: 0, animated: false }); }}
             placeholder={t("search")}
             placeholderTextColor={theme.textSecondary}
             style={[styles.searchInput, { color: theme.text }]}
             returnKeyType="search"
           />
           {searchQuery.length > 0 && (
-            <TouchableOpacity accessibilityLabel="Clear search" accessibilityRole="button" onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity accessibilityLabel={t("clearSearch")} accessibilityRole="button" onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name="close-circle" size={17} color={theme.textMuted} />
             </TouchableOpacity>
           )}
         </View>
 
-        <View style={styles.privacyActionRow}>
-          <View style={styles.privacyInlineBadge}>
-            <Ionicons name="shield-checkmark-outline" size={12} color={theme.success} />
-            <Text style={[styles.privacyInlineText, { flexShrink: 1, color: theme.textSecondary }]}>
-              {BACKEND_URL ? 'Word conversions upload files' : 'Offline PDF and photo tools'}
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            onPress={handleOpenDeviceFile}
-            activeOpacity={0.82}
-            style={[styles.openFileBtn, { backgroundColor: theme.badgeBg }]}
-          >
-            <Ionicons name="folder-open-outline" size={13} color={theme.primary} />
-            <Text style={[styles.openFileBtnText, { color: theme.primary }]}>Open file</Text>
-          </TouchableOpacity>
-        </View>
       </View>
 
       <ScrollView
+        ref={list}
+        keyboardDismissMode="on-drag"
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />}
         showsVerticalScrollIndicator={false}
@@ -540,7 +399,7 @@ export default function HomeScreen() {
         {normalizedSearch ? (
           /* Search tools and recent exports */
           <>
-            <View style={{ marginBottom: 18 }}>
+            {(searchResults.length > 0 || !continueRecentFiles.length) && <View style={{ marginBottom: 18 }}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>{t('matching')}</Text>
               {searchResults.length === 0 ? (
                 <View
@@ -554,7 +413,7 @@ export default function HomeScreen() {
                     <Ionicons name="search-outline" size={24} color={theme.textMuted} />
                     <Text style={[styles.emptyTitle, { color: theme.text }]}>{t('noMatch')}</Text>
                     <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
-                      Try "Passport", "50 KB", or "Signature".
+                      {t('searchHint')}
                     </Text>
                   </View>
                 </View>
@@ -564,13 +423,13 @@ export default function HomeScreen() {
                     const Icon = tool.iconPack === 'mci' ? MaterialCommunityIcons : Ionicons;
                     return (
                       <TouchableOpacity accessibilityRole="button" key={tool.id}
-                        onPress={() => { tapHaptic(); router.push(tool.route); }}
+                        onPress={() => { tapHaptic(); router.push(searchSize ? { pathname: tool.route, params: { kb: String(searchSize) } } : tool.route); }}
                         style={[styles.resultRow, { backgroundColor: theme.surface, borderColor: theme.cardBorder }, shadows.subtle]}>
                         <View style={[styles.bentoCircleIcon, { backgroundColor: getToolIconBg(tool, isDark) || theme.badgeBg }]}>
-                          <Icon name={tool.icon} size={21} color={tool.iconColor} />
+                          <Icon name={tool.icon} size={21} color={isDark ? theme.text : tool.iconColor} />
                         </View>
                         <View style={{ flex: 1, gap: 3 }}>
-                          <Text style={{ color: theme.text, fontSize: 16, fontWeight: '700' }}>{t(tool.id)}</Text>
+                          <Text style={{ color: theme.text, fontSize: 16, fontWeight: '700' }}>{t(tool.id)}{searchSize ? ' · ' + searchSize + ' KB' : ''}</Text>
                           <Text style={{ color: theme.textSecondary, fontSize: 13 }}>{tool.subtitle}</Text>
                         </View>
                         <Ionicons name={isOnline(tool) ? 'cloud-upload-outline' : 'chevron-forward'}
@@ -580,21 +439,21 @@ export default function HomeScreen() {
                   })}
                 </View>
               )}
-            </View>
+            </View>}
           </>
         ) : (
           <>
-            <View style={[styles.quickPanel, { backgroundColor: isDark ? theme.surfaceElevated : '#302971' }]}>
-              <Text style={styles.quickTitle}>{t("fit")}</Text>
-              <Text style={styles.quickHint}>{t("hint")}</Text>
+            <View style={[styles.quickPanel, { backgroundColor: theme.badgeBg }]}>
+              <Text accessibilityRole="header" style={[styles.quickTitle, { color: theme.text }]}>{t("fit")}</Text>
+              <Text style={[styles.quickHint, { color: theme.textSecondary }]}>{t("hint")}</Text>
               <View style={styles.quickRow}>
                 {TARGETS.map(kb => (
                   <TouchableOpacity key={kb} accessibilityRole="button"
                     activeOpacity={0.82}
                     accessibilityLabel={`Compress photo to at most ${kb} kilobytes`}
                     onPress={() => { tapHaptic(); router.push({ pathname: '/studio/compressor', params: { kb: String(kb) } }); }}
-                    style={styles.quickButton}>
-                    <Text style={styles.quickLabel}>{kb} KB</Text>
+                    style={[styles.quickButton, { backgroundColor: theme.surface, flexBasis: singleColumn ? "44%" : "21%" }]}>
+                    <Text style={[styles.quickLabel, { color: theme.badgeText }]}>{kb} KB</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -604,6 +463,12 @@ export default function HomeScreen() {
                 <View style={styles.groupHeading}>
                   <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 17, fontWeight: '700', letterSpacing: -0.3, flex: 1 }}>{t(group)}</Text>
                 </View>
+                {group === 'pdfTools' && BACKEND_URL && (
+                  <View style={styles.uploadNote}>
+                    <Ionicons name="cloud-upload-outline" size={15} color={theme.textSecondary} />
+                    <Text style={{ flex: 1, fontSize: 12, color: theme.textSecondary }}>{t('wordUpload')}</Text>
+                  </View>
+                )}
                 <View style={[styles.boxGrid, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                   {(group === 'photoTools' ? photoTools : pdfTools).map((item, index) => (
                     <TouchableOpacity key={item.id} accessibilityRole="button" activeOpacity={0.8}
@@ -625,7 +490,7 @@ export default function HomeScreen() {
                         {isOnline(item) && (
                           <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', marginTop: 3 }}>
                             <Ionicons name="cloud-upload-outline" size={13} color={theme.textSecondary} />
-                            <Text style={{ color: theme.textSecondary, fontSize: 11.5, fontWeight: '600' }}>Upload</Text>
+                            <Text style={{ color: theme.textSecondary, fontSize: 11.5, fontWeight: '600' }}>{t('upload')}</Text>
                           </View>
                         )}
                       </View>
@@ -649,8 +514,7 @@ export default function HomeScreen() {
           </>
         )}
 
-        {/* ================================================================= */}
-        {showRating && !normalizedSearch && recentFiles.length >= 5 && (
+          {showRating && !normalizedSearch && recentFiles.length >= 5 && (
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingBottom: 14 }}>
             <TouchableOpacity accessibilityRole="button" style={{ flex: 1, paddingVertical: 12 }}
               onPress={() => { dismissRating(); rateApp(); }}>
@@ -661,39 +525,15 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         )}
-        {/* ================================================================= */}
-        <View style={styles.continueSection}>
+          {continueRecentFiles.length > 0 && <View style={styles.continueSection}>
           <View style={styles.recentHeaderRow}>
-            <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>
               {t('recent')}
             </Text>
-            <TouchableOpacity onPress={() => router.push('/(tabs)/files')} activeOpacity={0.7}>
+            <TouchableOpacity accessibilityRole="button" hitSlop={8} onPress={() => router.push('/(tabs)/files')} activeOpacity={0.7}>
               <Text style={[styles.viewAllText, { color: theme.primary }]}>{t('viewAll')}</Text>
             </TouchableOpacity>
           </View>
-
-          {continueRecentFiles.length === 0 ? (
-            <TouchableOpacity
-              onPress={() => router.push('/(tabs)/settings')}
-              activeOpacity={0.85}
-              style={[
-                styles.continueEmptyBox,
-                { backgroundColor: theme.surface, borderColor: theme.cardBorder },
-                shadows.subtle,
-              ]}
-            >
-              <Ionicons name="time-outline" size={18} color={theme.textMuted} />
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={[styles.continueEmptyTitle, { color: theme.text }]}>
-                  {normalizedSearch ? 'No matching recent exports' : 'No recent exports yet'}
-                </Text>
-                <Text style={[styles.continueEmptySub, { color: theme.textSecondary }]}>
-                  Auto-delete: {retentionLabel} · Tap to configure retention
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={15} color={theme.textMuted} />
-            </TouchableOpacity>
-          ) : (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -747,6 +587,7 @@ export default function HomeScreen() {
                       )}
 
                       <TouchableOpacity
+                        accessibilityLabel={'File options for ' + getReadableExportTitle(item)}
                         onPress={() => setSelectedFileAction(item)}
                         style={[styles.recentMoreOverlay, { backgroundColor: isDark ? 'rgba(22, 24, 34, 0.88)' : 'rgba(255,255,255,0.88)' }]}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -767,13 +608,10 @@ export default function HomeScreen() {
                 );
               })}
             </ScrollView>
-          )}
-        </View>
+        </View>}
       </ScrollView>
 
-      {/* ================================================================= */}
       {/* PRO BADGE EXPLANATION SHEET */}
-      {/* ================================================================= */}
       {showProSheet && (
         <Modal
           visible={true}
@@ -811,9 +649,7 @@ export default function HomeScreen() {
         </Modal>
       )}
 
-      {/* ================================================================= */}
       {/* FILE ACTION SHEET (MODAL) */}
-      {/* ================================================================= */}
       {selectedFileAction && (
         <Modal
           visible={true}
@@ -903,9 +739,7 @@ export default function HomeScreen() {
         </Modal>
       )}
 
-      {/* ================================================================= */}
       {/* PHOTO LIGHTBOX MODAL */}
-      {/* ================================================================= */}
       {previewImageItem && (
         <Modal
           visible={true}
@@ -1012,88 +846,8 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.8,
   },
-  inlineProTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#171541',
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.55)',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 8,
-    gap: 3,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  proShimmerBeam: {
-    position: 'absolute',
-    top: -10,
-    bottom: -10,
-    width: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
-  },
-  inlineProTagText: {
-    color: '#FBBF24',
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  headerRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  avatarWrap: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarProAura: {
-    position: 'absolute',
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: '#F59E0B',
-  },
-  headerAvatarBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  headerAvatarBtnPro: {
-    borderWidth: 1.4,
-    borderColor: '#F59E0B',
-  },
-  avatarCrownDot: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#FBBF24',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-  },
-  headerProBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    height: 36,
-    borderRadius: 12,
-    gap: 4,
-  },
-  headerProBtnText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
+  headerProBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, minHeight: 44 },
+  headerProBtnText: { fontWeight: '600', fontSize: 14 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1110,14 +864,14 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   quickPanel: { padding: 16, gap: 5, borderRadius: 16, marginBottom: 22 },
-  quickTitle: { fontSize: 18, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.3 },
-  quickHint: { fontSize: 13, lineHeight: 19, color: '#E5E3FA' },
+  quickTitle: { fontSize: 18, fontWeight: '700', letterSpacing: -0.3 },
+  quickHint: { fontSize: 13, lineHeight: 19 },
   quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 9 },
   quickButton: {
-    flexGrow: 1, flexBasis: 60, minHeight: 44, borderRadius: 10,
-    backgroundColor: '#F8F8FF', alignItems: 'center', justifyContent: 'center',
+    flexGrow: 1, minHeight: 46, borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
   },
-  quickLabel: { fontSize: 13, fontWeight: '700', color: '#302971' },
+  quickLabel: { fontSize: 14, fontWeight: '600' },
   gridToolTextCol: {
     flex: 1,
   },
@@ -1131,56 +885,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 16,
   },
-  privacyActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 7,
-    gap: 8,
-  },
-  privacyInlineBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    flex: 1,
-  },
-  privacyInlineText: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  openFileBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  openFileBtnText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
+  uploadNote: { flexDirection: 'row', gap: 6, alignItems: 'center', marginBottom: 10 },
+  openFileBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    minHeight: 44, minWidth: 44, paddingHorizontal: 12, borderRadius: 12 },
+  openFileBtnText: { fontSize: 13, fontWeight: '600' },
 
   // Continue row
   continueSection: {
     marginTop: 4,
     marginBottom: 14,
-  },
-  continueEmptyBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    borderRadius: 18,
-    borderWidth: 1,
-  },
-  continueEmptyTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  continueEmptySub: {
-    fontSize: 11,
-    marginTop: 1,
   },
   recentHeaderRow: {
     flexDirection: 'row',
