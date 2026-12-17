@@ -1,9 +1,11 @@
+import { visibleSelection, matchesFilter, fileCategory } from '../../src/services/fileSelection';
 import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
   Image,
   TextInput,
   TouchableOpacity,
@@ -25,7 +27,7 @@ import Header from '../../src/components/common/Header';
 import { shadows } from '../../src/theme';
 
 const FILTERS = [
-  { id: 'all', label: 'All Files', icon: 'layers-outline' },
+  { id: 'all', label: 'All files', icon: 'layers-outline' },
   { id: 'pdf', label: 'PDFs', icon: 'document-text-outline' },
   { id: 'photo', label: 'Photos', icon: 'image-outline' },
   { id: 'signature', label: 'Signatures', icon: 'create-outline' },
@@ -33,10 +35,10 @@ const FILTERS = [
 ];
 
 const SORT_OPTIONS = [
-  { id: 'date_desc', label: 'Newest First', icon: 'time-outline' },
-  { id: 'date_asc', label: 'Oldest First', icon: 'hourglass-outline' },
-  { id: 'size_desc', label: 'Largest Size', icon: 'arrow-down-circle-outline' },
-  { id: 'size_asc', label: 'Smallest Size', icon: 'arrow-up-circle-outline' },
+  { id: 'date_desc', label: 'Newest first', icon: 'time-outline' },
+  { id: 'date_asc', label: 'Oldest first', icon: 'hourglass-outline' },
+  { id: 'size_desc', label: 'Largest first', icon: 'arrow-down-circle-outline' },
+  { id: 'size_asc', label: 'Smallest first', icon: 'arrow-up-circle-outline' },
   { id: 'name_asc', label: 'Name (A to Z)', icon: 'text-outline' },
 ];
 
@@ -44,15 +46,6 @@ const tapHaptic = () => {
   try {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)?.catch?.(() => {});
   } catch {}
-};
-
-const matchesFilter = (item, filterId) => {
-  if (filterId === 'all') return true;
-  if (filterId === 'photo') return item.tool === 'photo' || item.tool === 'passport';
-  if (filterId === 'pdf') return item.tool === 'pdf' || item.format === 'pdf';
-  if (filterId === 'signature') return item.tool === 'signature';
-  if (filterId === 'compressor') return item.tool === 'compressor';
-  return true;
 };
 
 const isImageFormat = (fmt) => {
@@ -126,8 +119,11 @@ export default function MyFilesScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refreshRecentFiles();
-    setRefreshing(false);
+    try {
+      await refreshRecentFiles();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const categoryCounts = useMemo(() => {
@@ -146,19 +142,9 @@ export default function MyFilesScreen() {
     const counts = { pdf: 0, photo: 0, signature: 0, other: 0 };
     for (const item of recentFiles) {
       const bytes = Math.max(1, Number(item.sizeBytes || 0));
-      if (item.format === 'pdf' || item.tool === 'pdf') {
-        groups.pdf += bytes;
-        counts.pdf += 1;
-      } else if (item.tool === 'signature') {
-        groups.signature += bytes;
-        counts.signature += 1;
-      } else if (item.tool === 'photo' || item.tool === 'passport' || isImageFormat(item.format)) {
-        groups.photo += bytes;
-        counts.photo += 1;
-      } else {
-        groups.other += bytes;
-        counts.other += 1;
-      }
+      const category = fileCategory(item);
+      groups[category] += bytes;
+      counts[category] += 1;
     }
     const total = groups.pdf + groups.photo + groups.signature + groups.other;
     return [
@@ -177,7 +163,7 @@ export default function MyFilesScreen() {
     const result = recentFiles.filter((item) => {
       if (!matchesFilter(item, activeFilter)) return false;
       if (q) {
-        const haystack = `${item.fileName || ''} ${getReadableExportTitle(item)}`.toLowerCase();
+        const haystack = `${item.fileName || ''} ${item.format || ''} ${getReadableExportTitle(item)}`.toLowerCase();
         return haystack.includes(q);
       }
       return true;
@@ -202,13 +188,19 @@ export default function MyFilesScreen() {
     return result;
   }, [recentFiles, activeFilter, searchQuery, sortOption]);
 
-  const selectedBytes = useMemo(() => {
-    let total = 0;
-    for (const item of processedList) {
-      if (selectedIds.has(item.id)) total += Number(item.sizeBytes || 0);
-    }
-    return formatFileSize(total);
-  }, [processedList, selectedIds]);
+  const selection = useMemo(
+    () => visibleSelection(processedList, selectedIds),
+    [processedList, selectedIds]
+  );
+  const selectedBytes = formatFileSize(selection.bytes);
+  const updateSearch = (value) => {
+    if (selectedIds.size) setSelectedIds(new Set());
+    setSearchQuery(value);
+  };
+  const updateFilter = (value) => {
+    if (value !== activeFilter && selectedIds.size) setSelectedIds(new Set());
+    setActiveFilter(value);
+  };
 
   const toggleSelectId = (id) => {
     tapHaptic();
@@ -222,7 +214,7 @@ export default function MyFilesScreen() {
 
   const handleSelectAll = () => {
     tapHaptic();
-    if (selectedIds.size === processedList.length && processedList.length > 0) {
+    if (selection.all) {
       setSelectedIds(new Set());
     } else {
       setSelectedIds(new Set(processedList.map((f) => f.id)));
@@ -230,17 +222,17 @@ export default function MyFilesScreen() {
   };
 
   const handleBatchDelete = () => {
-    if (selectedIds.size === 0) return;
+    if (selection.ids.length === 0) return;
     Alert.alert(
-      'Delete Selected Files',
-      `Remove from DocSahayak only · ${selectedIds.size} selected documents?`,
+      'Delete selected files?',
+      `Remove ${selection.ids.length} selected ${selection.ids.length === 1 ? 'file' : 'files'} from DocSahayak? Copies in Downloads will stay on your phone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            await removeRecentFile(Array.from(selectedIds));
+            await removeRecentFile(selection.ids);
             setSelectedIds(new Set());
             setIsMultiSelect(false);
           },
@@ -362,207 +354,223 @@ export default function MyFilesScreen() {
           <Ionicons name="search-outline" size={18} color={theme.primary} />
           <TextInput
             value={searchQuery}
-            onChangeText={setSearchQuery}
+            onChangeText={updateSearch}
+            accessibilityLabel="Search files"
             placeholder="Search files"
             placeholderTextColor={theme.textSecondary}
             style={[styles.searchInput, { color: theme.text }]}
             returnKeyType="search"
           />
           {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => updateSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name="close-circle" size={17} color={theme.textMuted} />
             </TouchableOpacity>
           )}
         </View>
       </View>}
 
-      <ScrollView
+      <FlatList
+        key={viewMode}
+        data={processedList}
+        extraData={selectedIds}
+        keyExtractor={item => String(item.id)}
+        numColumns={viewMode === 'grid' ? 2 : 1}
+        columnWrapperStyle={viewMode === 'grid' ? styles.gridWrap : undefined}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={5}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />}
-      >
-        {(supportsDownloads || recentFiles.length > 0) && (
-        <View style={[styles.vaultCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          {supportsDownloads && <View style={styles.vaultTopRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.autoSaveTitle, { color: theme.text }]}>Auto-download</Text>
-              <Text style={[styles.autoSaveSub, { color: theme.textSecondary }]}>
-                {autoDownload ? 'Deleting an app copy keeps the file in Downloads.' : 'New files stay in DocSahayak.'}
-              </Text>
-            </View>
-            <Switch accessibilityLabel="Save new exports to Downloads" value={autoDownload}
-              thumbColor="#FFFFFF" trackColor={{ true: theme.primary, false: theme.borderStrong }}
-              onValueChange={value => changeDownloads(value).catch(() => Alert.alert('Could not update preference'))} />
-          </View>}
-          {supportsDownloads && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                activeOpacity={0.85}
-                onPress={() => {
-                  tapHaptic();
-                  openDownloads();
-                }}
-                style={[styles.vaultOpenBtn, { borderTopColor: theme.border }]}
-              >
-                <Ionicons name="folder-open-outline" size={18} color={theme.badgeText} />
-                <Text style={[styles.vaultOpenBtnText, { color: theme.badgeText }]}>Open Downloads</Text>
-                <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
-              </TouchableOpacity>
-          )}
-
-          {recentFiles.length > 0 && (
-            <View style={styles.breakdownWrap}>
-              <View style={[styles.breakdownTrack, { backgroundColor: theme.surfaceSubtle }]}>
-                {storageBreakdown.map((seg) =>
-                  seg.bytes > 0 ? (
-                    <View
-                      key={seg.id}
-                      style={[
-                        styles.breakdownSegment,
-                        { flex: Math.max(seg.ratio, 0.04), backgroundColor: seg.color },
-                      ]}
-                    />
-                  ) : null
-                )}
-              </View>
-              <View style={styles.breakdownLegend}>
-                {storageBreakdown
-                  .filter((seg) => seg.bytes > 0)
-                  .map((seg) => (
-                    <TouchableOpacity
-                      key={seg.id}
-                      activeOpacity={0.75}
-                      onPress={() => {
-                        if (seg.id !== 'other') {
-                          tapHaptic();
-                          setActiveFilter(activeFilter === seg.id ? 'all' : seg.id);
-                        }
-                      }}
-                      style={styles.legendChip}
-                    >
-                      <View style={[styles.legendDot, { backgroundColor: seg.color }]} />
-                      <Text style={[styles.legendLabel, { color: theme.textSecondary }]}>
-                        {seg.label} ({seg.count})
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-              </View>
-            </View>
-          )}
-
-        </View>
-        )}
-
-        {recentFiles.length > 0 && <>
-        <View style={styles.filterSection}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-            {FILTERS.map((f) => {
-              const isActive = activeFilter === f.id;
-              const count = categoryCounts[f.id] || 0;
-              return (
-                <TouchableOpacity
-                  key={f.id}
-                  onPress={() => {
-                    tapHaptic();
-                    setActiveFilter(f.id);
-                  }}
-                  style={[
-                    styles.filterChip,
-                    {
-                      backgroundColor: isActive ? theme.primary : theme.surface,
-                      borderColor: isActive ? theme.primary : theme.cardBorder,
-                    },
-                    shadows.subtle,
-                  ]}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons
-                    name={f.icon}
-                    size={14}
-                    color={isActive ? '#FFFFFF' : theme.textSecondary}
-                  />
-                  <Text style={[styles.filterChipText, { color: isActive ? '#FFFFFF' : theme.text }]}>
-                    {f.label}
+        ListHeaderComponent={
+          <>
+            {(supportsDownloads || recentFiles.length > 0) && (
+            <View style={[styles.vaultCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              {supportsDownloads && <View style={styles.vaultTopRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.autoSaveTitle, { color: theme.text }]}>Auto-download</Text>
+                  <Text style={[styles.autoSaveSub, { color: theme.textSecondary }]}>
+                    {autoDownload ? 'Deleting an app copy keeps the file in Downloads.' : 'New files stay in DocSahayak.'}
                   </Text>
-                  <View
-                    style={[
-                      styles.filterCountPill,
-                      {
-                        backgroundColor: isActive ? 'rgba(255,255,255,0.22)' : theme.surfaceSubtle,
-                      },
-                    ]}
+                </View>
+                <Switch accessibilityLabel="Save new exports to Downloads" value={autoDownload}
+                  thumbColor="#FFFFFF" trackColor={{ true: theme.primary, false: theme.borderStrong }}
+                  onValueChange={value => changeDownloads(value).catch(() => Alert.alert('Could not update preference'))} />
+              </View>}
+              {supportsDownloads && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      tapHaptic();
+                      openDownloads();
+                    }}
+                    style={[styles.vaultOpenBtn, { borderTopColor: theme.border }]}
                   >
-                    <Text
+                    <Ionicons name="folder-open-outline" size={18} color={theme.badgeText} />
+                    <Text style={[styles.vaultOpenBtnText, { color: theme.badgeText }]}>Open Downloads</Text>
+                    <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+                  </TouchableOpacity>
+              )}
+
+              {recentFiles.length > 0 && (
+                <View style={styles.breakdownWrap}>
+                  <View style={[styles.breakdownTrack, { backgroundColor: theme.surfaceSubtle }]}>
+                    {storageBreakdown.map((seg) =>
+                      seg.bytes > 0 ? (
+                        <View
+                          key={seg.id}
+                          style={[
+                            styles.breakdownSegment,
+                            { flex: Math.max(seg.ratio, 0.04), backgroundColor: seg.color },
+                          ]}
+                        />
+                      ) : null
+                    )}
+                  </View>
+                  <View style={styles.breakdownLegend}>
+                    {storageBreakdown
+                      .filter((seg) => seg.bytes > 0)
+                      .map((seg) => (
+                        <TouchableOpacity
+                          key={seg.id}
+                          disabled={seg.id === 'other'}
+                          activeOpacity={0.75}
+                          onPress={() => {
+                            if (seg.id !== 'other') {
+                              tapHaptic();
+                              updateFilter(activeFilter === seg.id ? 'all' : seg.id);
+                            }
+                          }}
+                          style={styles.legendChip}
+                        >
+                          <View style={[styles.legendDot, { backgroundColor: seg.color }]} />
+                          <Text style={[styles.legendLabel, { color: theme.textSecondary }]}>
+                            {seg.label} ({seg.count})
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                  </View>
+                </View>
+              )}
+
+            </View>
+            )}
+
+            {recentFiles.length > 0 && <>
+            <View style={styles.filterSection}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
+                {FILTERS.map((f) => {
+                  const isActive = activeFilter === f.id;
+                  const count = categoryCounts[f.id] || 0;
+                  return (
+                    <TouchableOpacity
+                      key={f.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      onPress={() => {
+                        tapHaptic();
+                        updateFilter(f.id);
+                      }}
                       style={[
-                        styles.filterCountText,
-                        { color: isActive ? '#FFFFFF' : theme.textSecondary },
+                        styles.filterChip,
+                        {
+                          backgroundColor: isActive ? theme.primary : theme.surface,
+                          borderColor: isActive ? theme.primary : theme.cardBorder,
+                        },
+                        shadows.subtle,
                       ]}
+                      activeOpacity={0.8}
                     >
-                      {count}
+                      <Ionicons
+                        name={f.icon}
+                        size={14}
+                        color={isActive ? '#FFFFFF' : theme.textSecondary}
+                      />
+                      <Text style={[styles.filterChipText, { color: isActive ? '#FFFFFF' : theme.text }]}>
+                        {f.label}
+                      </Text>
+                      <View
+                        style={[
+                          styles.filterCountPill,
+                          {
+                            backgroundColor: isActive ? 'rgba(255,255,255,0.22)' : theme.surfaceSubtle,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.filterCountText,
+                            { color: isActive ? '#FFFFFF' : theme.textSecondary },
+                          ]}
+                        >
+                          {count}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* Multi-Select Action Bar */}
+            {isMultiSelect && (
+              <View style={[styles.multiSelectBar, { backgroundColor: theme.surface, borderColor: theme.primary }, shadows.subtle]}>
+                <TouchableOpacity onPress={handleSelectAll} style={styles.selectAllRow}>
+                  <Ionicons
+                    name={selection.all ? 'checkbox' : 'square-outline'}
+                    size={19}
+                    color={theme.primary}
+                  />
+                  <View>
+                    <Text style={[styles.selectAllText, { color: theme.text }]}>
+                      {selection.all ? 'Deselect All' : 'Select All'}
+                    </Text>
+                    <Text style={[styles.selectSubText, { color: theme.textSecondary }]}>
+                      {selection.ids.length} selected · {selectedBytes}
                     </Text>
                   </View>
                 </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
 
-        {/* Multi-Select Action Bar */}
-        {isMultiSelect && (
-          <View style={[styles.multiSelectBar, { backgroundColor: theme.surface, borderColor: theme.primary }, shadows.subtle]}>
-            <TouchableOpacity onPress={handleSelectAll} style={styles.selectAllRow}>
-              <Ionicons
-                name={selectedIds.size === processedList.length && processedList.length > 0 ? 'checkbox' : 'square-outline'}
-                size={19}
-                color={theme.primary}
-              />
-              <View>
-                <Text style={[styles.selectAllText, { color: theme.text }]}>
-                  {selectedIds.size === processedList.length && processedList.length > 0 ? 'Deselect All' : 'Select All'}
-                </Text>
-                <Text style={[styles.selectSubText, { color: theme.textSecondary }]}>
-                  {selectedIds.size} selected · {selectedBytes}
-                </Text>
+                <TouchableOpacity
+                  onPress={handleBatchDelete}
+                  disabled={selection.ids.length === 0}
+                  style={[
+                    styles.batchDeleteBtn,
+                    { backgroundColor: theme.dangerBg, opacity: selection.ids.length > 0 ? 1 : 0.45 },
+                  ]}
+                >
+                  <Ionicons name="trash-outline" size={15} color={theme.danger} />
+                  <Text style={[styles.batchDeleteText, { color: theme.danger }]}>Delete ({selection.ids.length})</Text>
+                </TouchableOpacity>
               </View>
-            </TouchableOpacity>
+            )}
 
-            <TouchableOpacity
-              onPress={handleBatchDelete}
-              disabled={selectedIds.size === 0}
-              style={[
-                styles.batchDeleteBtn,
-                { backgroundColor: theme.dangerBg, opacity: selectedIds.size > 0 ? 1 : 0.45 },
-              ]}
-            >
-              <Ionicons name="trash-outline" size={15} color={theme.danger} />
-              <Text style={[styles.batchDeleteText, { color: theme.danger }]}>Delete ({selectedIds.size})</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+            {/* Section Readout */}
+            <View style={styles.listHeaderRow}>
+              <Text style={[styles.listHeaderOverline, { color: theme.textSecondary }]}>
+                {processedList.length} {processedList.length === 1 ? 'DOCUMENT' : 'DOCUMENTS'}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={'Sort documents, ' + SORT_OPTIONS.find(option => option.id === sortOption)?.label}
+                onPress={() => { tapHaptic(); setIsSortModalOpen(true); }}
+                hitSlop={8} style={styles.sortReadoutBtn}
+              >
+                <Text style={[styles.sortReadout, { color: theme.badgeText }]}>
+                  {SORT_OPTIONS.find((s) => s.id === sortOption)?.label}
+                </Text>
+                <Ionicons name="chevron-down" size={13} color={theme.badgeText} />
+              </TouchableOpacity>
+            </View>
 
-        {/* Section Readout */}
-        <View style={styles.listHeaderRow}>
-          <Text style={[styles.listHeaderOverline, { color: theme.textSecondary }]}>
-            {processedList.length} {processedList.length === 1 ? 'DOCUMENT' : 'DOCUMENTS'}
-          </Text>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={'Sort documents, ' + SORT_OPTIONS.find(option => option.id === sortOption)?.label}
-            onPress={() => { tapHaptic(); setIsSortModalOpen(true); }}
-            hitSlop={8} style={styles.sortReadoutBtn}
-          >
-            <Text style={[styles.sortReadout, { color: theme.badgeText }]}>
-              {SORT_OPTIONS.find((s) => s.id === sortOption)?.label}
-            </Text>
-            <Ionicons name="chevron-down" size={13} color={theme.badgeText} />
-          </TouchableOpacity>
-        </View>
-
-        </>}
-        {/* Empty State or Files Grid/List */}
-        {processedList.length === 0 ? (
+            </>}
+          </>
+        }
+        ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <View style={[styles.emptyStage, { backgroundColor: isDark ? '#1E2130' : '#F4F1FF' }]}>
               <View style={[styles.emptyDocBack, { backgroundColor: isDark ? '#2A2F45' : '#E0DBFF' }]} />
@@ -591,8 +599,8 @@ export default function MyFilesScreen() {
                 activeOpacity={0.82}
                 onPress={() => {
                   tapHaptic();
-                  setSearchQuery('');
-                  setActiveFilter('all');
+                  updateSearch('');
+                  updateFilter('all');
                 }}
                 style={[styles.emptyPrimaryBtn, { backgroundColor: theme.primary }]}
               >
@@ -619,16 +627,17 @@ export default function MyFilesScreen() {
               </View>
             )}
           </View>
-        ) : viewMode === 'grid' ? (
-          <View style={styles.gridWrap}>
-            {processedList.map((item) => {
+        }
+        renderItem={({ item }) => {
+          if (viewMode === 'grid') {
               const isImg = isImageFormat(item.format);
               const isSelected = selectedIds.has(item.id);
               const pal = getFilePalette(item, isDark, theme);
 
               return (
                 <TouchableOpacity
-                  key={item.id}
+                  accessibilityRole={isMultiSelect ? "checkbox" : "button"}
+                  accessibilityState={isMultiSelect ? { checked: isSelected } : undefined}
                   activeOpacity={0.84}
                   onPress={() => (isMultiSelect ? toggleSelectId(item.id) : handleOpenFile(item))}
                   onLongPress={() => {
@@ -647,7 +656,7 @@ export default function MyFilesScreen() {
                 >
                   <View style={[styles.gridPreviewStage, { backgroundColor: pal.bg }]}>
                     {isImg ? (
-                      <Image source={{ uri: item.uri }} style={styles.gridPreviewImage} resizeMode="cover" />
+                      <Image resizeMethod="resize" source={{ uri: item.uri }} style={styles.gridPreviewImage} resizeMode="cover" />
                     ) : (
                       <View style={[styles.miniSheet, { backgroundColor: isDark ? '#1E2130' : '#FFFFFF' }]}>
                         <View style={[styles.miniSheetLine, { width: '68%', backgroundColor: pal.accent }]} />
@@ -733,10 +742,7 @@ export default function MyFilesScreen() {
                   </View>
                 </TouchableOpacity>
               );
-            })}
-          </View>
-        ) : (
-          processedList.map((item) => {
+          }
             const isImg = isImageFormat(item.format);
             const isPdf = item.format === 'pdf';
             const isSelected = selectedIds.has(item.id);
@@ -744,7 +750,8 @@ export default function MyFilesScreen() {
 
             return (
               <TouchableOpacity
-                key={item.id}
+                accessibilityRole={isMultiSelect ? "checkbox" : "button"}
+                accessibilityState={isMultiSelect ? { checked: isSelected } : undefined}
                 activeOpacity={0.78}
                 onPress={() => (isMultiSelect ? toggleSelectId(item.id) : handleOpenFile(item))}
                 onLongPress={() => {
@@ -771,7 +778,7 @@ export default function MyFilesScreen() {
                 )}
 
                 {isImg ? (
-                  <Image source={{ uri: item.uri }} style={styles.rowThumbnail} resizeMode="cover" />
+                  <Image resizeMethod="resize" source={{ uri: item.uri }} style={styles.rowThumbnail} resizeMode="cover" />
                 ) : (
                   <View style={[styles.rowFormatBadge, { backgroundColor: pal.badgeBg }]}>
                     <Text style={[styles.rowFormatText, { color: pal.accent }]}>
@@ -845,9 +852,8 @@ export default function MyFilesScreen() {
                 )}
               </TouchableOpacity>
             );
-          })
-        )}
-      </ScrollView>
+        }}
+      />
 
       {/* Sort Options Modal */}
       <Modal
@@ -1413,9 +1419,8 @@ const styles = StyleSheet.create({
   // 2-Column Visual Grid
   gridWrap: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    rowGap: 12,
+    marginBottom: 12,
   },
   gridCard: {
     width: '48.3%',

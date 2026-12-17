@@ -202,11 +202,16 @@ export const convertImagesToPdf = async ({
     height: Math.round(pageHeight * 2.83465),
   });
 
-  let fileSizeBytes = 0;
+  let fileSizeBytes;
   try {
-    const fileInfo = await FileSystem.getInfoAsync(uri);
-    fileSizeBytes = fileInfo.size || 0;
-  } catch {}
+    if (!uri) throw new Error();
+    const info = await FileSystem.getInfoAsync(uri);
+    fileSizeBytes = info.size;
+    if (info.exists === false || !Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) throw new Error();
+  } catch {
+    if (uri) await deleteLocalFile(uri).catch(() => {});
+    throw new Error('Could not create the PDF. Check available storage and try again.');
+  }
 
   return {
     uri,

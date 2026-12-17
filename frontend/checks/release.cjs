@@ -711,6 +711,7 @@ test('Play testing produces a store bundle with live ads, checkout and public li
 
 test('print layout respects portrait bounds, image order and sheet capacity', async () => {
   const prints = [], edits = [], deleted = [];
+  let printSize = 500;
   const engine = await service('pdfEngine', {
     'pdf-lib': { PDFDocument },
     'react-native': { Image: { getSize: (_, done) => done(900, 3000) } },
@@ -724,7 +725,7 @@ test('print layout respects portrait bounds, image order and sheet capacity', as
     'expo-file-system/legacy': {
       EncodingType: { Base64: 'base64' },
       readAsStringAsync: async uri => Buffer.from(uri).toString('base64'),
-      getInfoAsync: async () => ({ size: 500 }),
+      getInfoAsync: async () => ({ size: printSize }),
     },
     'expo-print': { printToFileAsync: async job => {
       prints.push(job);
@@ -754,6 +755,9 @@ test('print layout respects portrait bounds, image order and sheet capacity', as
   assert.match(prints[1].html, /padding: 3mm/);
   await assert.rejects(engine.generatePassportPrintSheet({ ...sheet, widthCm: 5.1, heightCm: 5.1 }), /do not fit/);
   assert.equal(prints.length, 2);
+  printSize = 0;
+  await assert.rejects(engine.convertImagesToPdf({ images: ['a'] }), /storage/);
+  assert.equal(deleted.at(-1), 'output.pdf');
 });
 
 test('Android module ships startup rules into regenerated release projects', () => {
@@ -864,4 +868,30 @@ test('leaving the converter during a download discards the partial file', async 
   await assert.rejects(client.downloadConverted('https://example.org', jobId,
     { jobId, outputSizeBytes: 100 }, 'pdf', null, controller.signal), /cancelled/);
   assert.match(deleted, /\.part$/);
+});
+
+test('My files only counts and deletes visible selections after filtering', async () => {
+  const { visibleSelection } = await service('fileSelection', {});
+  const files = [{ id: 'photo', sizeBytes: 21 }, { id: 'pdf', sizeBytes: 12 }];
+  const selected = new Set(['photo', 'hidden']);
+  const result = visibleSelection(files, selected);
+  assert.deepEqual([...result.ids], ['photo']);
+  assert.equal(result.bytes, 21);
+  assert.equal(result.all, false);
+  assert.equal(visibleSelection(files.slice(0, 1), selected).all, true);
+  assert.equal(visibleSelection([], selected).ids.length, 0);
+  assert.equal(visibleSelection([], selected).all, false);
+});
+
+test('storage categories and filters agree for compressed exports and signatures', async () => {
+  const { matchesFilter, fileCategory } = await service('fileSelection', {});
+  for (const [tool, format, category] of [
+    ['compressor', 'jpg', 'photo'], ['pdf-compress', 'PDF', 'pdf'],
+    ['signature', 'png', 'signature'], ['passport', 'pdf', 'pdf'], ['pdf', 'docx', 'other'],
+  ]) {
+    const file = { tool, format };
+    assert.equal(fileCategory(file), category);
+    assert.equal(matchesFilter(file, category), true);
+    assert.equal(matchesFilter(file, 'compressor'), ['compressor', 'pdf-compress'].includes(tool));
+  }
 });

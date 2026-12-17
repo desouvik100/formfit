@@ -1,3 +1,4 @@
+import { useLanguage } from '../../src/context/Language';
 import { showSaved } from '../../src/services/downloads';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -85,6 +86,7 @@ let sessionAdvancedOpen = false;
 
 export default function PhotoStudioScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   const { theme, isDark } = useTheme();
   const { addRecentFile, autoDownload } = useStorage();
   const { isPremium } = usePremium();
@@ -94,6 +96,7 @@ export default function PhotoStudioScreen() {
   const bridgeRef = useRef(null);
   const undoTimerRef = useRef(null);
   const lastTapRef = useRef(0);
+  const pickerLock = useRef(false);
   const processingLockRef = useRef(false);
   const savingLockRef = useRef(false);
   const getPresetRef = useRef(getPresetById);
@@ -210,25 +213,21 @@ export default function PhotoStudioScreen() {
     setPreviewMode('processed');
   };
 
-  const handlePickGallery = async () => {
+  const choosePhoto = async source => {
+    if (pickerLock.current || processingLockRef.current || savingLockRef.current) return;
+    pickerLock.current = true;
     tapHaptic();
     try {
-      const img = await pickImageFromGallery();
+      const img = await source();
       if (img) applyNewPhoto(img);
     } catch (err) {
-      Alert.alert('Permission error', err.message);
+      Alert.alert('Could not open photo', err.message);
+    } finally {
+      pickerLock.current = false;
     }
   };
-
-  const handleCaptureCamera = async () => {
-    tapHaptic();
-    try {
-      const img = await captureImageWithCamera();
-      if (img) applyNewPhoto(img);
-    } catch (err) {
-      Alert.alert('Camera error', err.message);
-    }
-  };
+  const handlePickGallery = () => choosePhoto(pickImageFromGallery);
+  const handleCaptureCamera = () => choosePhoto(captureImageWithCamera);
 
   const handlePromptSource = () => {
     tapHaptic();
@@ -630,8 +629,7 @@ export default function PhotoStudioScreen() {
     pinchDist: null,
   });
 
-  const stagePanResponder = useRef(
-    PanResponder.create({
+  const stagePanResponder = React.useMemo(() => PanResponder.create({
       onStartShouldSetPanResponder: () =>
         Boolean(panStateRef.current.selectedImage && !panStateRef.current.isShowingProcessed),
       onMoveShouldSetPanResponder: (_, gs) =>
@@ -653,6 +651,8 @@ export default function PhotoStudioScreen() {
           focusY: s.verticalFocus,
           startZoom: s.zoom,
           pinchDist,
+          pinched: touches.length > 1,
+          dx: 0, dy: 0,
         };
       },
       onPanResponderMove: (evt, gs) => {
@@ -665,7 +665,8 @@ export default function PhotoStudioScreen() {
             touches[1].pageX - touches[0].pageX,
             touches[1].pageY - touches[0].pageY
           );
-          if (!gestureStartRef.current.pinchDist) {
+          gestureStartRef.current.pinched = true;
+          if (!(gestureStartRef.current.pinchDist > 12)) {
             gestureStartRef.current.pinchDist = dist;
             gestureStartRef.current.startZoom = s.zoom;
           } else if (gestureStartRef.current.pinchDist > 12) {
@@ -679,13 +680,20 @@ export default function PhotoStudioScreen() {
           return;
         }
 
+        const start = gestureStartRef.current;
+        if (start.pinchDist !== null) {
+          // A remaining finger starts a fresh drag after a pinch.
+          Object.assign(start, { pinchDist: null, focusX: s.horizontalFocus,
+            focusY: s.verticalFocus, dx: gs.dx, dy: gs.dy });
+          return;
+        }
         let changed = false;
         if (s.overflowX > 2) {
-          setHorizontalFocus(clamp01(gestureStartRef.current.focusX - gs.dx / s.overflowX));
+          setHorizontalFocus(clamp01(start.focusX - (gs.dx - start.dx) / s.overflowX));
           changed = true;
         }
         if (s.overflowY > 2) {
-          setVerticalFocus(clamp01(gestureStartRef.current.focusY - gs.dy / s.overflowY));
+          setVerticalFocus(clamp01(start.focusY - (gs.dy - start.dy) / s.overflowY));
           changed = true;
         }
         if (changed) {
@@ -694,7 +702,7 @@ export default function PhotoStudioScreen() {
       },
       onPanResponderRelease: (_, gs) => {
         const wasTap = Math.abs(gs.dx) < 4 && Math.abs(gs.dy) < 4;
-        if (wasTap && !gestureStartRef.current.pinchDist) {
+        if (wasTap && !gestureStartRef.current.pinched) {
           const now = Date.now();
           if (now - lastTapRef.current < 280) {
             setZoom(1.0);
@@ -710,8 +718,7 @@ export default function PhotoStudioScreen() {
       onPanResponderTerminate: () => {
         gestureStartRef.current.pinchDist = null;
       },
-    })
-  ).current;
+    }), []);
 
   const stageBg = isDark ? theme.surface : '#EEF0F8';
   const stageBorder = isDark ? theme.cardBorder : '#E0E4F2';
@@ -779,7 +786,7 @@ export default function PhotoStudioScreen() {
       <View style={styles.fixedPreviewSection}>
         <View style={[styles.canvasStage, { backgroundColor: stageBg, borderColor: stageBorder }]}>
           <View
-            {...(selectedImage && !isShowingProcessed ? stagePanResponder.panHandlers : {})}
+            {...(selectedImage && !isShowingProcessed && !isProcessing && !isSaving && fitMode === 'fill' ? stagePanResponder.panHandlers : {})}
             style={styles.stageTouchSurface}
           >
             <View
@@ -908,7 +915,7 @@ export default function PhotoStudioScreen() {
           {selectedImage && !isShowingProcessed && <View style={styles.stageTopRightRow}>
             <TouchableOpacity
               onPress={handleRotate}
-              disabled={!selectedImage}
+              disabled={isProcessing || isSaving}
               activeOpacity={0.8}
               accessibilityLabel="Rotate photo"
               style={[
@@ -921,6 +928,8 @@ export default function PhotoStudioScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity
+              accessibilityRole="switch" accessibilityLabel="Photo alignment guide"
+              accessibilityState={{ checked: showBiometricGuide }}
               onPress={() => { tapHaptic(); setShowBiometricGuide((prev) => !prev); }}
               activeOpacity={0.8}
               style={[
@@ -1175,7 +1184,10 @@ export default function PhotoStudioScreen() {
 
         <View style={[styles.segmentedTrack, { backgroundColor: isDark ? theme.surface : '#EAECEF', borderColor: theme.cardBorder }]}>
           <TouchableOpacity
+            accessibilityRole="radio" accessibilityState={{ checked: fitMode === 'fill' }}
+            disabled={isProcessing || isSaving}
             onPress={() => {
+              if (fitMode === 'fill') return;
               tapHaptic();
               setFitMode('fill');
               invalidateOutput();
@@ -1205,7 +1217,10 @@ export default function PhotoStudioScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
+            accessibilityRole="radio" accessibilityState={{ checked: fitMode === 'fit' }}
+            disabled={isProcessing || isSaving}
             onPress={() => {
+              if (fitMode === 'fit') return;
               tapHaptic();
               setFitMode('fit');
               invalidateOutput();
@@ -1697,7 +1712,7 @@ export default function PhotoStudioScreen() {
                 accessibilityRole="button"
               >
                 <Ionicons name="images-outline" size={19} color="#FFFFFF" />
-                <Text style={[styles.stagePickLink, { color: '#FFFFFF' }]}>Gallery</Text>
+                <Text style={[styles.stagePickLink, { color: '#FFFFFF' }]}>{t('gallery')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleCaptureCamera}
@@ -1705,7 +1720,7 @@ export default function PhotoStudioScreen() {
                 accessibilityRole="button"
               >
                 <Ionicons name="camera-outline" size={19} color={theme.badgeText} />
-                <Text style={[styles.stagePickLink, { color: theme.badgeText }]}>Camera</Text>
+                <Text style={[styles.stagePickLink, { color: theme.badgeText }]}>{t('camera')}</Text>
               </TouchableOpacity>
             </View>
         ) : (
