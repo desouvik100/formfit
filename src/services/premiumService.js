@@ -300,14 +300,7 @@ export const checkEntitlement = async (purchaseToken, productId = null) => {
         return { isPremium: true, productId: record.productId };
       }
 
-      if (productId && config.googlePlay.isConfigured && config.features.premiumVerificationEnabled) {
-        const res = await verifyPurchase({
-          purchaseToken: purchaseToken.trim(),
-          productId,
-          packageName: config.googlePlay.packageName
-        });
-        return { isPremium: !!res.verified, productId: res.productId };
-      }
+      // Only the rate-limited premium verification route may contact Play.
     }
   } catch (err) {
     logger.warn({ err: err.message }, 'Entitlement check rejected token');

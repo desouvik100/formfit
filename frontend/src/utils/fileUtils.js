@@ -347,65 +347,46 @@ export const stageReadableFileForUpload = async (sourceUri, expectedExt = '.pdf'
 
   const destUri = `${FileSystem.cacheDirectory}ds_upload_${Date.now()}_${Math.random().toString(36).slice(2, 6)}${cleanExt}`;
 
-  // Layer 1: Native copyAsync (works when within app scope)
-  try {
-    await FileSystem.copyAsync({ from: sourceUri, to: destUri });
+  const discard = () => FileSystem.deleteAsync(destUri, { idempotent: true }).catch(() => {});
+  const handleFailure = async error => {
+    await discard();
+    if (/ENOSPC|no space left|disk full|insufficient storage|out of space/i.test(
+      String(error?.code) + ' ' + String(error?.message ?? error))) {
+      throw new Error('Not enough storage. Free up space and try again.');
+    }
+  };
+  const source = await FileSystem.getInfoAsync(sourceUri).catch(() => null);
+  const complete = async () => {
     const info = await FileSystem.getInfoAsync(destUri);
-    if (info?.exists && (info.size || 0) > 0) {
-      return { uri: destUri, isTemp: true };
-    }
-  } catch {
-    // DocumentPicker paths outside ExponentFileSystem scope fail here on Expo Go
-  }
-
-  // A failed privacy copy (e.g. full storage) must not trigger a heap-sized retry.
-  if (maskName && (inScopedCache || inScopedDocs)) {
-    await FileSystem.deleteAsync(destUri, { idempotent: true }).catch(() => {});
-    throw new Error('Cannot prepare a private upload copy. Check available storage.');
-  }
-
-  // Layer 2: Fetch stream (OkHttp reads /cache/DocumentPicker and content:// directly) -> write to app cache
-  try {
-    const res = await fetch(sourceUri);
-    const buffer = await res.arrayBuffer();
-    if (buffer && buffer.byteLength > 0) {
-      const bytes = new Uint8Array(buffer);
-      let wrote = false;
-      try {
-        const { File: ModernFile } = require('expo-file-system');
-        if (ModernFile) {
-          const destFile = new ModernFile(destUri);
-          await destFile.write(bytes);
-          wrote = true;
-        }
-      } catch {
-        wrote = false;
+    return info.exists && info.size > 0 && (!source?.size || source.size === info.size);
+  };
+  // Prefer native copies so large documents never need a JS byte array.
+  for (const modern of [false, true]) {
+    try {
+      if (modern) {
+        const { File } = require('expo-file-system');
+        await new File(sourceUri).copy(new File(destUri));
+      } else {
+        await FileSystem.copyAsync({ from: sourceUri, to: destUri });
       }
-      if (!wrote) {
+      if (await complete()) return { uri: destUri, isTemp: true };
+      await discard();
+    } catch (error) { await handleFailure(error); }
+  }
+
+  // Limit the memory-heavy fallback to small files with a known size.
+  if (source?.size > 0 && source.size <= 8 * 1024 * 1024) {
+    try {
+      const bytes = new Uint8Array(await (await fetch(sourceUri)).arrayBuffer());
+      if (bytes.length === source.size) {
         await FileSystem.writeAsStringAsync(destUri, uint8ToBase64(bytes), {
           encoding: FileSystem.EncodingType.Base64,
         });
+        if (await complete()) return { uri: destUri, isTemp: true };
+        await discard();
       }
-      return { uri: destUri, isTemp: true };
-    }
-  } catch {
-    // Fall through to Layer 3
+    } catch (error) { await handleFailure(error); }
   }
-
-  // Layer 3: Modern Expo File byte reader
-  try {
-    const { File: ModernFile } = require('expo-file-system');
-    if (ModernFile) {
-      const srcFile = new ModernFile(sourceUri);
-      const bytes = await srcFile.bytes();
-      if (bytes && bytes.length > 0) {
-        await FileSystem.writeAsStringAsync(destUri, uint8ToBase64(bytes), {
-          encoding: FileSystem.EncodingType.Base64,
-        });
-        return { uri: destUri, isTemp: true };
-      }
-    }
-  } catch {}
 
   throw new Error('Could not read the selected file from Android storage. Please re-select the document and try again.');
 };

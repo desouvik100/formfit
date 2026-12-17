@@ -818,3 +818,50 @@ test('preview checks ZIP size and CRC for compressed and stored entries', async 
   bytes[entry + 27] = 2;
   assert.throws(() => zip.readZipArchive(bytes).get(name).getBytes(), /too large/);
 });
+
+test('masked uploads recover from scoped copy failures but stop on full storage', async () => {
+  let full = false, copies = 0, removed = [];
+  const client = await service('../utils/fileUtils', {
+    'react-native': { Linking: {}, Platform: {} },
+    './unitConverter': { formatFileSize: String },
+    './zipUtils': { base64ToUint8() {} },
+    'expo-file-system/legacy': {
+      cacheDirectory: 'cache/', documentDirectory: 'docs/',
+      copyAsync: async () => { throw new Error(full ? 'ENOSPC' : 'scope denied'); },
+      deleteAsync: async uri => removed.push(uri),
+      getInfoAsync: async () => ({ exists: true, size: 123 }),
+    },
+    'expo-file-system': { File: class {
+      constructor(uri) { this.uri = uri; }
+      copy(to) { copies++; assert.match(to.uri, /^cache\/ds_upload_/); }
+    } },
+  });
+  const stage = () => client.stageReadableFileForUpload('cache/private.pdf', '.pdf', true);
+  const result = await stage();
+  assert.equal(result.isTemp, true);
+  assert.doesNotMatch(result.uri, /private/);
+  full = true;
+  await assert.rejects(stage(), /storage/);
+  assert.equal(copies, 1);
+  assert.equal(removed.length, 2);
+  assert.ok(removed.every(uri => uri.startsWith('cache/ds_upload_')));
+});
+
+test('leaving the converter during a download discards the partial file', async () => {
+  const controller = new AbortController();
+  let deleted;
+  const client = await service('convertedFile', {
+    '../utils/fileUtils': { ensureDirectoryExists: async () => {} },
+    'expo-file-system/legacy': {
+      documentDirectory: 'app/', EncodingType: { Base64: 'base64' },
+      downloadAsync: async () => { controller.abort(); return { status: 200 }; },
+      getInfoAsync: async () => ({ exists: true, size: 100 }),
+      readAsStringAsync: async () => 'JVBERi0=',
+      deleteAsync: async path => { deleted = path; },
+    },
+  });
+  const jobId = '9698c717-b780-4860-b687-150b170aa343';
+  await assert.rejects(client.downloadConverted('https://example.org', jobId,
+    { jobId, outputSizeBytes: 100 }, 'pdf', null, controller.signal), /cancelled/);
+  assert.match(deleted, /\.part$/);
+});

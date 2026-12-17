@@ -33,8 +33,8 @@ const router = express.Router();
  */
 router.post(
   '/documents/pdf-to-docx',
-  resolvePremiumEntitlement,
   available,
+  resolvePremiumEntitlement,
   conversionRateLimiter,
   uploadDocument,
   convertPdfToDocx
@@ -46,8 +46,8 @@ router.post(
  */
 router.post(
   '/documents/docx-to-pdf',
-  resolvePremiumEntitlement,
   available,
+  resolvePremiumEntitlement,
   conversionRateLimiter,
   uploadDocument,
   convertDocxToPdf

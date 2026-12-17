@@ -115,3 +115,26 @@ describe('Legal Pages & Document API', () => {
     }
   });
 });
+
+test('browser access requires an explicit origin, even with a wildcard configured', async () => {
+  const { config } = await import('../../src/config/environment.js');
+  const previous = config.cors.origins;
+  try {
+    config.cors.origins = ['*', 'https://allowed.example'];
+    const blocked = await request(app).get('/').set('Origin', 'https://other.example');
+    expect(blocked.headers['access-control-allow-origin']).toBeUndefined();
+    const allowed = await request(app).get('/').set('Origin', 'https://allowed.example');
+    expect(allowed.headers['access-control-allow-origin']).toBe('https://allowed.example');
+    expect(allowed.headers['access-control-allow-credentials']).toBeUndefined();
+    await request(app).get('/').expect(200);
+  } finally {
+    config.cors.origins = previous;
+  }
+});
+
+test('analytics rejects nested and oversized metadata', async () => {
+  const send = metadata => request(app).post('/api/v1/analytics/event')
+    .send({ category: 'conversion', action: 'done', metadata });
+  await send({ nested: { content: 'private' } }).expect(400);
+  await send({ value: 'a'.repeat(9000) }).expect(413);
+});
