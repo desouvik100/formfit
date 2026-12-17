@@ -75,3 +75,11 @@ frontend.zip
 *.key
 *.mobileprovision
 *.orig.*
+
+# Local Firebase configuration and temporary Android build workspaces
+google-services.json
+GoogleService-Info.plist
+/.firebase/
+/ds-??????/
+*.keystore
+*.pass
