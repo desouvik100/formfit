@@ -1,0 +1,7 @@
+<resources>
+  <color name="splashscreen_background">#FFFFFF</color>
+  <color name="iconBackground">#4338CA</color>
+  <color name="colorPrimary">#023c69</color>
+  <color name="expoCropToolbarColor">#6D28D9</color>
+  <color name="expoCropToolbarIconColor">#FFFFFF</color>
+</resources>

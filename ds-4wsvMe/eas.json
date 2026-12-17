@@ -1,0 +1,57 @@
+{
+  "cli": {
+    "version": ">= 12.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": {
+        "DOCSAHAYAK_LIVE_ADS": "false"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://docsahayak-backend.onrender.com",
+        "EXPO_PUBLIC_PLAY_CHECKOUT": "false",
+        "DOCSAHAYAK_LIVE_ADS": "false"
+      }
+    },
+    "play-test": {
+      "distribution": "store",
+      "environment": "preview",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "DOCSAHAYAK_LIVE_ADS": "false",
+        "EXPO_PUBLIC_API_URL": "https://docsahayak-backend.onrender.com",
+        "EXPO_PUBLIC_PLAY_CHECKOUT": "false",
+        "EXPO_PUBLIC_PLAY_LISTED": "false"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://docsahayak-backend.onrender.com",
+        "EXPO_PUBLIC_PLAY_CHECKOUT": "false",
+        "DOCSAHAYAK_LIVE_ADS": "true",
+        "ADMOB_ANDROID_APP_ID": "ca-app-pub-2946665914669583~2304332655",
+        "EXPO_PUBLIC_ADMOB_BANNER_ID": "ca-app-pub-2946665914669583/5720833484",
+        "EXPO_PUBLIC_ADMOB_REWARDED_ID": "ca-app-pub-2946665914669583/2657208954"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
