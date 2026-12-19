@@ -138,3 +138,36 @@ test('analytics rejects nested and oversized metadata', async () => {
   await send({ nested: { content: 'private' } }).expect(400);
   await send({ value: 'a'.repeat(9000) }).expect(413);
 });
+
+test('download serves complete private outputs only and handles cleanup and expiry', async () => {
+  const { createJob, deleteJob, updateJob } = await import('../../src/services/inMemoryJobStore.js');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'download-'));
+  const jobId = 'c91e8feb-2bbb-4e70-b770-16d75d8332ab';
+  const url = '/api/v1/documents/download/' + jobId;
+  const outputFilePath = path.join(dir, 'result.pdf');
+  const bytes = Buffer.from('%PDF-1.7\n%%EOF');
+  try {
+    createJob({ jobId, type: 'docx-to-pdf', status: 'completed', outputFilePath,
+      outputSizeBytes: bytes.length, outputFileName: 'result.pdf' });
+    await request(app).get(url).expect(404);
+    await fs.writeFile(outputFilePath, bytes.subarray(0, 5));
+    const broken = await request(app).get(url).expect(500);
+    expect(broken.body.code).toBe('INCOMPLETE_OUTPUT');
+    expect(broken.headers['content-disposition']).toBeUndefined();
+    await fs.writeFile(outputFilePath, bytes);
+    const response = await request(app).get(url).expect(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.headers['content-type']).toMatch(/application\/pdf/);
+    expect(response.body).toEqual(bytes);
+    updateJob(jobId, { createdAt: new Date(Date.now() - 3601000) });
+    await request(app).get(url).expect(410);
+  } finally {
+    deleteJob(jobId);
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('legal page assets load on the API host', async () => {
+  await request(app).get('/mark.svg').expect('Content-Type', /image\/svg/).expect(200);
+  await request(app).get('/site.css').expect('Content-Type', /text\/css/).expect(200);
+});

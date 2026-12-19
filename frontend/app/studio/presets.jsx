@@ -47,7 +47,7 @@ export default function PresetsScreen() {
   const [showOriginal, setShowOriginal] = useState(false);
   const { theme } = useTheme();
   const { presets, addCustomPreset, deletePreset } = usePresets();
-  const { addRecentFile, autoDownload } = useStorage();
+  const { addRecentFile, downloadFile, autoDownload } = useStorage();
   const router = useRouter();
   const bridgeRef = useRef(null);
 
@@ -237,7 +237,7 @@ export default function PresetsScreen() {
       if (doShare) {
         await shareFile(saved.uri, `image/${ext === 'png' ? 'png' : 'jpeg'}`, `Share ${flowPreset.title}`);
       } else {
-        showSaved(entry, router);
+        showSaved(entry, router, downloadFile);
       }
     } catch (err) {
       Alert.alert('Save failed', err.message);

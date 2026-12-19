@@ -1,4 +1,4 @@
-import { batchLabel } from '../../src/services/downloads';
+import DownloadAction from '../../src/components/common/DownloadAction';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -748,11 +748,12 @@ export default function PdfToImagesScreen() {
                       Exported {exportResult.count} {exportResult.count === 1 ? 'image' : 'images'}
                     </Text>
                     <Text style={[styles.resultSub, { color: theme.textSecondary }]}>
-                      {batchLabel(exportResult.items)} · {exportResult.sizeFormatted}
+                      {exportResult.sizeFormatted}
                     </Text>
                   </View>
                 </View>
 
+                <DownloadAction items={exportResult.items} />
                 <View style={styles.resultActions}>
                   <TouchableOpacity
                     onPress={() =>
@@ -773,7 +774,7 @@ export default function PdfToImagesScreen() {
                     style={[styles.resultBtn, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border, borderWidth: 1 }]}
                   >
                     <Ionicons name="folder-open-outline" size={16} color={theme.text} />
-                    <Text style={[styles.resultBtnText, { color: theme.text }]}>View in Docs</Text>
+                    <Text style={[styles.resultBtnText, { color: theme.text }]}>My files</Text>
                   </TouchableOpacity>
                 </View>
               </Card>

@@ -41,11 +41,39 @@ export async function openDownloads() {
   catch { Alert.alert('Open My Files', 'Go to Downloads and open the DocSahayak folder.'); }
 }
 
-export function showSaved(item, router) {
+export function showSaved(item, router, downloadFile) {
+  if (!item) return Alert.alert('Could not confirm save', 'Check My files before trying again.');
   const buttons = [{ text: 'Done', style: 'cancel' }];
   if (router) buttons.push({ text: 'My files', onPress: () => router.push('/(tabs)/files') });
   if (item.downloadUri) buttons.push({ text: 'Open Downloads', onPress: openDownloads });
+  else if (supportsDownloads && downloadFile) {
+    buttons.push({
+      text: item.downloadStatus === 'failed' ? 'Retry download' : 'Save to Downloads',
+      onPress: async () => {
+        try {
+          showSaved(await downloadFile(item), router);
+        } catch {
+          Alert.alert('Download failed', 'Retry from My files.');
+        }
+      },
+    });
+  }
   const hint = item.downloadStatus === 'failed'
     ? '\nCheck free space and retry from the file menu in DocSahayak.' : '';
   Alert.alert(locationLabel(item), item.fileName + ' · ' + item.sizeFormatted + hint, buttons);
+}
+
+// Keep large exports sequential. Successfully published pages are skipped on retry.
+export async function saveMissingCopies(items, downloadFile) {
+  let missed = 0;
+  for (const item of items) {
+    if (item.downloadUri) continue;
+    try {
+      const saved = await downloadFile(item);
+      if (!saved?.downloadUri) missed++;
+    } catch {
+      missed++;
+    }
+  }
+  return missed;
 }
