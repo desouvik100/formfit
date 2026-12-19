@@ -1,4 +1,4 @@
-import { locationLabel } from '../../src/services/downloads';
+import DownloadAction from '../../src/components/common/DownloadAction';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -232,10 +232,15 @@ export default function PdfCompressScreen() {
         intermediates: true,
       }).catch(() => {});
 
-      await writePdfToFile(destUri, outBytes);
-
-      const info = await FileSystem.getInfoAsync(destUri).catch(() => null);
-      const finalBytes = info?.size || outBytes.length;
+      const partial = destUri + '.part';
+      try {
+        await writePdfToFile(partial, outBytes);
+        await FileSystem.moveAsync({ from: partial, to: destUri });
+      } catch (error) {
+        await FileSystem.deleteAsync(partial, { idempotent: true }).catch(() => {});
+        throw error;
+      }
+      const finalBytes = outBytes.length;
 
       const entry = await addRecentFile({
         fileName,
@@ -512,10 +517,11 @@ export default function PdfCompressScreen() {
               <Card style={{ borderColor: theme.success, borderWidth: 1 }}>
                 <Text style={[styles.resultTitle, { color: theme.text }]}>Compression complete</Text>
                 <Text style={[styles.resultSub, { color: theme.textSecondary }]}>
-                  {locationLabel(result)}{'\n'}{selectedPdf.sizeFormatted} → {result.sizeFormatted}
+                  {selectedPdf.sizeFormatted} → {result.sizeFormatted}
                   {result.savedPct > 0 ? ` (${result.savedPct}% smaller)` : ' (optimized)'}
                 </Text>
 
+                <DownloadAction items={[result]} />
                 <View style={styles.resultActions}>
                   <TouchableOpacity
                     onPress={() =>
@@ -530,7 +536,8 @@ export default function PdfCompressScreen() {
                     <Text style={styles.resultBtnText}>Open PDF</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={() => shareFile(result.uri, 'application/pdf', `Share ${result.fileName}`)}
+                    onPress={() => shareFile(result.uri, 'application/pdf', result.fileName)
+                      .catch(() => Alert.alert('Could not share PDF', 'Try opening it from My files.'))}
                     style={[styles.resultBtn, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border, borderWidth: 1 }]}
                   >
                     <Ionicons name="share-outline" size={16} color={theme.text} />

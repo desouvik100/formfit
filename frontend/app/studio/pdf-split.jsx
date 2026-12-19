@@ -30,7 +30,7 @@ export default function PdfSplitScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { theme } = useTheme();
-  const { addRecentFile, autoDownload } = useStorage();
+  const { addRecentFile, downloadFile, autoDownload } = useStorage();
 
   const [selectedFile, setSelectedFile] = useState(null);
   const [totalPages, setTotalPages] = useState(0);
@@ -153,7 +153,7 @@ export default function PdfSplitScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'application/pdf', 'Share Extracted PDF Pages');
       } else {
-        showSaved(entry, router);
+        showSaved(entry, router, downloadFile);
       }
 
 

@@ -27,7 +27,7 @@ import Badge from '../../src/components/common/Badge';
 export default function PdfMergeScreen() {
   const router = useRouter();
   const { theme } = useTheme();
-  const { addRecentFile, autoDownload } = useStorage();
+  const { addRecentFile, downloadFile, autoDownload } = useStorage();
 
   const [pdfFiles, setPdfFiles] = useState([]);
   const [isMerging, setIsMerging] = useState(false);
@@ -122,7 +122,7 @@ export default function PdfMergeScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'application/pdf', 'Share Merged PDF');
       } else {
-        showSaved(entry, router);
+        showSaved(entry, router, downloadFile);
       }
 
 

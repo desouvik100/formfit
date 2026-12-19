@@ -895,3 +895,44 @@ test('storage categories and filters agree for compressed exports and signatures
     assert.equal(matchesFilter(file, 'compressor'), ['compressor', 'pdf-compress'].includes(tool));
   }
 });
+
+test('manual downloads skip published copies and continue after a failed page', async () => {
+  const api = await downloadService();
+  const items = [{ uri: 'first', downloadUri: 'content://first' }, { uri: 'second' }, { uri: 'third' }];
+  const calls = [];
+  const save = async item => {
+    calls.push(item.uri);
+    if (calls.length === 1) throw new Error('full');
+    return Object.assign(item, { downloadUri: 'content://' + item.uri });
+  };
+  assert.equal(await api.saveMissingCopies(items, save), 1);
+  assert.equal(await api.saveMissingCopies(items, save), 0);
+  assert.deepEqual(calls, ['second', 'third', 'second']);
+});
+
+test('private save offers a one-time public copy, then opens Downloads', async () => {
+  let actions;
+  const api = await service('downloads', {
+    'react-native': { Platform: { OS: 'android', Version: 33 },
+      Alert: { alert: (_, message, buttons) => { actions = buttons; } }, Linking: {} },
+    expo: { requireOptionalNativeModule: () => ({}) },
+  });
+  api.showSaved(exportItem, {}, async item => ({ ...item, downloadUri: 'content://1', downloadStatus: 'saved' }));
+  assert.equal(actions[2].text, 'Save to Downloads');
+  await actions[2].onPress();
+  assert.equal(actions[2].text, 'Open Downloads');
+});
+
+test('My files excludes unfinished and empty exports', async () => {
+  const api = await service('../utils/fileUtils', {
+    'react-native': { Linking: {}, Platform: {} },
+    './unitConverter': { formatFileSize: String },
+    './zipUtils': { base64ToUint8() {} },
+    'expo-file-system/legacy': {
+      documentDirectory: 'docs/',
+      readDirectoryAsync: async () => ['ready.pdf', 'bad.docx.part', 'empty.pdf'],
+      getInfoAsync: async uri => ({ exists: true, size: uri.endsWith('empty.pdf') ? 0 : 100 }),
+    },
+  });
+  assert.deepEqual(Array.from(await api.listDiskExportedFiles(), item => item.fileName), ['ready.pdf']);
+});

@@ -1,4 +1,4 @@
-import { locationLabel, openDownloads } from '../../src/services/downloads';
+import DownloadAction from '../../src/components/common/DownloadAction';
 import { warmup } from '../../src/services/warmup';
 import { confirmUpload } from '../../src/services/confirmUpload';
 import React, { useEffect, useState } from 'react';
@@ -165,16 +165,6 @@ export default function DocxToPdfScreen() {
       if (!mounted.current) return;
       setConversionProgress(null);
       setConversionResult({ ...result, ...entry });
-      Alert.alert(
-          locationLabel(entry),
-          entry.downloadStatus === 'failed'
-            ? 'Your file is in My files. Free up space and retry the download there.'
-            : result.fileName + ' · ' + result.sizeFormatted,
-          [
-            { text: 'View PDF', onPress: () => handleViewPdf(result) },
-            { text: 'Done', style: 'cancel' },
-          ]
-        );
     } catch (err) {
       if (!mounted.current) return;
       setConversionProgress(null);
@@ -306,16 +296,8 @@ export default function DocxToPdfScreen() {
                   <Text style={styles.viewPdfBtnText}>Open in PDF Viewer</Text>
                 </TouchableOpacity>
 
+                <DownloadAction items={[conversionResult]} />
                 <View style={styles.actionRow}>
-                  <TouchableOpacity
-                    onPress={() => conversionResult.downloadUri ? openDownloads() : router.push('/(tabs)/files')}
-                    style={[styles.saveBtn, { backgroundColor: theme.primary }]}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons name="download-outline" size={17} color="#FFFFFF" />
-                    <Text style={styles.saveBtnText}>{conversionResult.downloadUri ? 'Open Downloads' : 'My files'}</Text>
-                  </TouchableOpacity>
-
                   <TouchableOpacity
                     onPress={() => handleSharePdf()}
                     style={[styles.shareBtn, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}

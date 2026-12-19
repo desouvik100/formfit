@@ -14,6 +14,7 @@ import {
 import { getConversionLimitations } from '../services/pdfToDocxConverter.js';
 import { MAX_FILE_SIZE_FREE, MAX_FILE_SIZE_PREMIUM } from '../middleware/fileUpload.js';
 import fs from 'fs';
+import { pipeline } from 'node:stream/promises';
 
 /**
  * POST /documents/pdf-to-docx
@@ -123,33 +124,30 @@ export async function downloadConvertedFile(req, res) {
       return formatError(res, statusCode, fileInfo.message, fileInfo.status.toUpperCase());
     }
 
-    // Check if file exists
-    if (!fs.existsSync(fileInfo.filePath)) {
+    // Validate the same file descriptor we stream, even if cleanup races the request.
+    const file = await fs.promises.open(fileInfo.filePath, 'r');
+    try {
+      const stat = await file.stat();
+      if (!stat.isFile() || !stat.size || stat.size !== fileInfo.sizeBytes) {
+        return formatError(res, 500, 'Converted file is incomplete. Please convert again.', 'INCOMPLETE_OUTPUT');
+      }
+      if (res.destroyed) return;
+      res.setHeader('Content-Type', fileInfo.mimeType);
+      res.setHeader('Content-Disposition', `attachment; filename="${fileInfo.fileName}"`);
+      res.setHeader('Content-Length', stat.size);
+
+      const stream = file.createReadStream({ autoClose: false, end: stat.size - 1 });
+      await pipeline(stream, res);
+      logger.info('File downloaded');
+    } finally {
+      await file.close();
+    }
+  } catch (error) {
+    if (error.code === 'ENOENT' && !res.headersSent) {
       return formatError(res, 404, 'Converted file not found or has been deleted', 'FILE_NOT_FOUND');
     }
-
-    res.setHeader('Content-Type', fileInfo.mimeType);
-    res.setHeader('Content-Disposition', `attachment; filename="${fileInfo.fileName}"`);
-    res.setHeader('Content-Length', fileInfo.sizeBytes);
-
-    // Stream file to response
-    const fileStream = fs.createReadStream(fileInfo.filePath);
-    res.once('close', () => fileStream.destroy());
-    
-    fileStream.on('error', (error) => {
-      logger.error('File stream error');
-      if (res.headersSent) return res.destroy();
-      if (!res.headersSent) {
-        return formatError(res, 500, 'Failed to download file', 'DOWNLOAD_ERROR');
-      }
-    });
-
-    fileStream.pipe(res);
-
-    logger.info('File downloaded');
-
-  } catch (error) {
-    logger.error('Download failed:', error);
+    if (res.destroyed) return;
+    logger.error('Download failed');
     if (!res.headersSent) {
       return formatError(res, 500, 'Failed to download file', 'INTERNAL_ERROR');
     }

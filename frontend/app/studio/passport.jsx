@@ -109,7 +109,7 @@ const PASSPORT_PRESETS = [
 
 export default function PassportStudioScreen() {
   const { theme, isDark } = useTheme();
-  const { addRecentFile, autoDownload } = useStorage();
+  const { addRecentFile, downloadFile, autoDownload } = useStorage();
   const router = useRouter();
   const bridgeRef = useRef(null);
 
@@ -210,7 +210,7 @@ export default function PassportStudioScreen() {
         if (doShare) {
           await shareFile(saved.uri, 'application/pdf', 'Share Passport Photo Sheet');
         } else {
-          showSaved(entry, router);
+          showSaved(entry, router, downloadFile);
         }
       } else {
         const saved = await saveExportedFile(
@@ -234,7 +234,7 @@ export default function PassportStudioScreen() {
         if (doShare) {
           await shareFile(saved.uri, 'image/jpeg', 'Share Passport Photo');
         } else {
-          showSaved(entry, router);
+          showSaved(entry, router, downloadFile);
         }
       }
 

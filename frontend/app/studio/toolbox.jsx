@@ -1,4 +1,4 @@
-import { locationLabel, batchLabel } from '../../src/services/downloads';
+import DownloadAction from '../../src/components/common/DownloadAction';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -153,6 +153,7 @@ export default function Toolbox() {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     [ocr, setOcr] = useState('');
+  const [outputs, setOutputs] = useState([]);
   const [result, setResult] = useState(null),
     [mask, setMask] = useState(null),
     [box, setBox] = useState(null);
@@ -181,6 +182,7 @@ export default function Toolbox() {
     setKey(next);
     setValue(next === 'batch' ? '50' : '');
     setMessage('');
+    setOutputs([]);
     setResult(null);
     setOcr('');
     setMask(null);
@@ -192,7 +194,8 @@ export default function Toolbox() {
     if (!saved.sizeBytes) throw new Error('No output. Check storage.');
     const item = await addRecentFile({ ...saved, format, tool: key, displayName: tool[2] });
     setResult(item);
-    setMessage(locationLabel(item) + ' · ' + saved.sizeFormatted);
+    setOutputs(prev => key === 'batch' ? [...prev, item] : [item]);
+    setMessage(saved.sizeFormatted);
     return item;
   }
   async function run() {
@@ -200,6 +203,7 @@ export default function Toolbox() {
     lock.current = true;
     stop.current = false;
     setBusy(true);
+    setOutputs([]);
     setResult(null);
     setMessage('');
     setOcr('');
@@ -287,7 +291,7 @@ export default function Toolbox() {
               outputs.length +
               ' of ' +
               assets.length +
-              ' saved. ' + (outputs.length ? batchLabel(outputs) : 'Files over the limit are skipped.'),
+              ' saved.' + (outputs.length < assets.length && !stop.current ? ' Files over the limit were skipped.' : ''),
           );
         } else {
           const jpg = await prepare(pick.assets[0]);
@@ -442,6 +446,7 @@ export default function Toolbox() {
             )}
             {result && !busy && (
               <>
+                <DownloadAction items={outputs} />
                 {result.format === 'png' && (
                   <Image
                     style={{ height: 220 }}

@@ -274,11 +274,12 @@ export const listDiskExportedFiles = async () => {
     const items = [];
 
     for (const name of fileNames) {
+      if (/\.part$/i.test(name)) continue;
       try {
         const uri = `${DOCSAHAYAK_DIR}${name}`;
         const info = await FileSystem.getInfoAsync(uri);
 
-        if (info.exists && !info.isDirectory) {
+        if (info.exists && !info.isDirectory && info.size > 0) {
           const ext = name.split('.').pop()?.toLowerCase() || 'jpg';
           let tool = 'photo';
           if (ext === 'pdf') {

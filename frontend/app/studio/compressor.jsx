@@ -33,7 +33,7 @@ const OUTPUT_FORMATS = [
 
 export default function ImageCompressorScreen() {
   const { theme } = useTheme();
-  const { addRecentFile, autoDownload } = useStorage();
+  const { addRecentFile, downloadFile, autoDownload } = useStorage();
   const router = useRouter();
 
   const { kb } = useLocalSearchParams();
@@ -173,7 +173,7 @@ export default function ImageCompressorScreen() {
         const mime = format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg';
         await shareFile(saved.uri, mime, `Share ${saved.fileName}`);
       } else {
-        showSaved(entry, router);
+        showSaved(entry, router, downloadFile);
       }
 
 

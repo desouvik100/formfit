@@ -88,7 +88,7 @@ export default function PhotoStudioScreen() {
   const router = useRouter();
   const { t } = useLanguage();
   const { theme, isDark } = useTheme();
-  const { addRecentFile, autoDownload } = useStorage();
+  const { addRecentFile, downloadFile, autoDownload } = useStorage();
   const { isPremium } = usePremium();
   const { getPresetById } = usePresets();
   const params = useLocalSearchParams();
@@ -566,7 +566,7 @@ export default function PhotoStudioScreen() {
           'Share photo'
         );
       } else {
-        showSaved(entry, router);
+        showSaved(entry, router, downloadFile);
       }
     } catch (err) {
       Alert.alert('Save failed', err.message);

@@ -25,7 +25,7 @@ import { shadows } from '../../src/theme';
 
 export default function PdfStudioScreen() {
   const { theme } = useTheme();
-  const { addRecentFile, autoDownload } = useStorage();
+  const { addRecentFile, downloadFile, autoDownload } = useStorage();
   const router = useRouter();
 
   const [selectedImages, setSelectedImages] = useState([]);
@@ -142,7 +142,7 @@ export default function PdfStudioScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'application/pdf', 'Share PDF Document');
       } else {
-        showSaved(entry, router);
+        showSaved(entry, router, downloadFile);
       }
 
     } catch (err) {

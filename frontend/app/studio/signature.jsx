@@ -38,7 +38,7 @@ export default function SignatureStudioScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { theme, isDark } = useTheme();
-  const { addRecentFile, autoDownload } = useStorage();
+  const { addRecentFile, downloadFile, autoDownload } = useStorage();
   const bridgeRef = useRef(null);
 
   const [rawSignature, setRawSignature] = useState(null);
@@ -181,7 +181,7 @@ export default function SignatureStudioScreen() {
       if (doShare) {
         await shareFile(saved.uri, 'image/jpeg', 'Share Signature');
       } else {
-        showSaved(entry, router);
+        showSaved(entry, router, downloadFile);
       }
 
 
